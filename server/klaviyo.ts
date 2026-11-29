@@ -86,10 +86,15 @@ export async function listTemplates() {
 
 export async function listAudiences() {
   const lists = await pagedGet("/api/lists/?additional-fields%5Blist%5D=profile_count", 10);
-  const segments = await pagedGet("/api/segments/?additional-fields%5Bsegment%5D=profile_count", 10);
+  const segments = await pagedGet("/api/segments/", 10);
+  // segments have no ready-made count in this API version, so count the members (fine at our size, capped at 1,000)
+  const segCount = async (id: string) => {
+    try { return (await pagedGet(`/api/segments/${id}/profiles/?page%5Bsize%5D=100&fields%5Bprofile%5D=email`, 10)).length; } catch { return 0; }
+  };
+  const segCounts = await Promise.all(segments.map((x) => segCount(x.id)));
   return [
     ...lists.map((l) => ({ id: l.id, name: l.attributes.name as string, kind: "list" as const, profiles: Number(l.attributes.profile_count ?? 0) })),
-    ...segments.map((s) => ({ id: s.id, name: s.attributes.name as string, kind: "segment" as const, profiles: Number(s.attributes.profile_count ?? 0) })),
+    ...segments.map((x, i) => ({ id: x.id, name: x.attributes.name as string, kind: "segment" as const, profiles: segCounts[i] })),
   ];
 }
 
