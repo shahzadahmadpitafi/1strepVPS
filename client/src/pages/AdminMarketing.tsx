@@ -94,6 +94,7 @@ import {
 import { format, formatDistanceToNow } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import KlaviyoCampaigns from "@/components/admin/KlaviyoCampaigns";
 
 type EmailCampaign = {
   id: string;
@@ -1751,6 +1752,7 @@ export default function AdminMarketing() {
           </TabsContent>
 
           <TabsContent value="campaigns" className="space-y-4">
+            <KlaviyoCampaigns />
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-4">
                 <div>

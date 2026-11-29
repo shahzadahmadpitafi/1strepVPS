@@ -13,6 +13,7 @@ import { eq, desc, asc, sql, gte, lte, and, ne, or, isNull, isNotNull, inArray }
 import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth } from "./middleware/auth";
 import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
+import { registerKlaviyoRoutes } from "./klaviyo";
 import { 
   insertUserSchema, 
   insertResellerSchema, 
@@ -22918,6 +22919,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
 
   // Add inventory (incoming stock)
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
+  registerKlaviyoRoutes(app, requireAuth, requireAdmin);
 
   // ---- Add Stock requests from other members: Dennis checks the amount and approves (see stockGuard.ts) ----
   app.get("/api/admin/stock-requests", requireAuth, requireAdmin, async (req, res) => {
