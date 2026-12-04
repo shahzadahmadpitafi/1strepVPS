@@ -632,14 +632,14 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
       const W = 595.28;
       doc.rect(0, 0, W, 842).fill("#ffffff");
       if (img) doc.image(img, 0, 0, { width: W });
-      const top = 250;
-      doc.roundedRect(60, top, W - 120, 250, 8).fill("#111111");
+      const top = 228;
+      doc.roundedRect(60, top, W - 120, 232, 8).fill("#111111");
       doc.fillColor("#bbbbbb").font("Helvetica").fontSize(11).text("1STREP GIFT VOUCHER", 60, top + 24, { width: W - 120, align: "center", characterSpacing: 4 });
       doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(64).text(`£${money(Number(v.balance) < Number(v.initial_amount) ? Number(v.balance) : Number(v.initial_amount))}`, 60, top + 56, { width: W - 120, align: "center" });
       doc.roundedRect(W / 2 - 130, top + 150, 260, 46, 4).fill("#ffffff");
       doc.fillColor("#111111").font("Helvetica-Bold").fontSize(24).text(v.code, W / 2 - 130, top + 162, { width: 260, align: "center", characterSpacing: 2 });
       if (v.expires_at) doc.fillColor("#999999").font("Helvetica").fontSize(10).text(`Valid until ${dateUk(v.expires_at)}`, 60, top + 214, { width: W - 120, align: "center" });
-      let y = top + 280;
+      let y = top + 254;
       if (v.recipient_name) { doc.fillColor("#111111").font("Helvetica-Bold").fontSize(16).text(`For ${v.recipient_name}`, 60, y, { width: W - 120 }); y += 28; }
       if (v.message) {
         doc.fillColor("#333333").font("Helvetica-Oblique").fontSize(13).text(`"${v.message}"`, 60, y, { width: W - 120 }); y = doc.y + 6;
@@ -648,7 +648,7 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
       }
       doc.fillColor("#111111").font("Helvetica-Bold").fontSize(12).text("How to use it", 60, y); y += 20;
       doc.font("Helvetica").fontSize(11).fillColor("#333333").text("1. Choose your items at 1strep.com\n2. At checkout, type the code above into the Gift voucher box and press Apply\n3. If you spend less than the full amount, the rest stays on your code for next time\n\nCheck your balance any time at 1strep.com/gift-vouchers/balance", 60, y, { width: W - 120, lineGap: 3 });
-      doc.fillColor("#888888").font("Helvetica").fontSize(8).text("Can be used online at 1strep.com, in one or more orders, until the balance is used up or the voucher expires. Cannot be exchanged for cash or used to buy another voucher. Keep your code safe: anyone who has it can spend it. Questions? info@1strep.com", 60, 770, { width: W - 120, align: "center" });
+      doc.fillColor("#888888").font("Helvetica").fontSize(8).text("Can be used online at 1strep.com, in one or more orders, until the balance is used up or the voucher expires. Cannot be exchanged for cash or used to buy another voucher. Keep your code safe: anyone who has it can spend it. Questions? info@1strep.com", 60, 786, { width: W - 120, align: "center" });
       doc.end();
     } catch (e: any) { console.error("[Voucher] pdf error:", e); if (!res.headersSent) res.status(500).send("Could not make the PDF"); }
   });
