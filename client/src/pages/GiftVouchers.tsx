@@ -62,6 +62,7 @@ export default function GiftVouchers() {
   return (
     <div className="min-h-screen bg-white text-gray-900">
       <HeaderClean />
+      <div className="voucher-light min-h-[70vh] bg-white text-gray-900">
       <section className="relative bg-black text-white">
         <img src="/vouchers/hero.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-top opacity-60" />
         <div className="relative max-w-6xl mx-auto px-4 py-16 md:py-24 text-center">
@@ -167,6 +168,7 @@ export default function GiftVouchers() {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

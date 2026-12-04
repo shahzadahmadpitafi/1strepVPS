@@ -28,8 +28,9 @@ export default function GiftVoucherThanks() {
 
   const later = s?.sendAt && new Date(s.sendAt).getTime() > Date.now() + 10 * 60 * 1000;
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 text-gray-900">
       <HeaderClean />
+      <div className="voucher-light min-h-[70vh] bg-gray-50 text-gray-900">
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         {!s || (s.state === "pending" && tries < 25) ? (
           <div className="bg-white text-gray-900 rounded-lg p-10 shadow-sm"><Loader2 className="h-10 w-10 animate-spin mx-auto text-gray-400" /><h1 className="text-2xl font-bold mt-4">Confirming your payment...</h1><p className="text-gray-600 mt-2">This only takes a moment. Please don't close this page.</p></div>
@@ -49,6 +50,7 @@ export default function GiftVoucherThanks() {
         ) : (
           <div className="bg-white text-gray-900 rounded-lg p-10 shadow-sm"><h1 className="text-2xl font-bold">We couldn't find that voucher</h1><p className="text-gray-700 mt-3">If you've paid, please email info@1strep.com and we'll help straight away.</p><Button className="mt-6 bg-black text-white hover:bg-gray-800" onClick={() => (window.location.href = "/gift-vouchers")}>Back to gift vouchers</Button></div>
         )}
+      </div>
       </div>
     </div>
   );

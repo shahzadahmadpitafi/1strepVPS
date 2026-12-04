@@ -27,6 +27,7 @@ export default function GiftVoucherBalance() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <HeaderClean />
+      <div className="voucher-light min-h-[70vh] bg-gray-50 text-gray-900">
       <div className="max-w-xl mx-auto px-4 py-14">
         <h1 className="text-3xl md:text-4xl font-bold text-center" data-testid="balance-title">Check your gift voucher</h1>
         <p className="text-center text-gray-600 mt-2">Enter your code to see how much is left to spend.</p>
@@ -50,6 +51,7 @@ export default function GiftVoucherBalance() {
           )}
         </div>
         <p className="text-center text-sm text-gray-500 mt-6">Want to give one? <a className="underline" href="/gift-vouchers">Buy a gift voucher</a></p>
+      </div>
       </div>
     </div>
   );

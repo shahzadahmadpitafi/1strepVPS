@@ -873,3 +873,14 @@ img, video, iframe {
     animation: none !important;
   }
 }
+/* Gift voucher pages are always a light page, whatever theme the rest of the site is in (body carries the "dark" class). */
+.voucher-light {
+  color-scheme: light;
+  background-color: #fff;
+  color: #111827;
+}
+.voucher-light h1, .voucher-light h2, .voucher-light h3, .voucher-light h4, .voucher-light label, .voucher-light legend { color: inherit; }
+.voucher-light input:not([type="radio"]):not([type="checkbox"]), .voucher-light textarea, .voucher-light select {
+  background-color: #fff; color: #111827; border-color: #d1d5db;
+}
+.voucher-light input::placeholder, .voucher-light textarea::placeholder { color: #9ca3af; }
