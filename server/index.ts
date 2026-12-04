@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 
 // Load environment variables from .env file
 dotenv.config();
+import "./mailGuard";
 
 const PROCESS_START = Date.now();
 

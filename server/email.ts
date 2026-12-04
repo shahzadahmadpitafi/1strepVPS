@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import "./mailGuard";
 import nodemailer from 'nodemailer';
 
 let connectionSettings: any;
