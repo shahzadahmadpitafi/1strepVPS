@@ -80,7 +80,7 @@ export default function GiftVouchers() {
               {DESIGNS.map((d) => (
                 <button key={d.key} type="button" onClick={() => setDesign(d.key)} aria-pressed={design === d.key}
                   className={`rounded-md overflow-hidden border-2 text-xs font-medium bg-white text-gray-900 ${design === d.key ? "border-black" : "border-gray-200 hover:border-gray-400"}`} data-testid={`voucher-design-${d.key}`}>
-                  <img src={`/vouchers/design-${d.key}.jpg`} alt="" className="w-full h-10 sm:h-12 object-cover" loading="lazy" />
+                  <img src={`/vouchers/design-${d.key}.jpg`} alt="" className="w-full h-auto aspect-[1200/420] object-cover" loading="lazy" />
                   <span className="block py-1 px-0.5 truncate">{d.label}</span>
                 </button>
               ))}
