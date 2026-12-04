@@ -18,8 +18,8 @@ const TEST_EMAIL = "voucher-test@example.com";
 
 async function mkVoucher(amount: number, extra: Partial<{ status: string; expires: string; balance: number }> = {}) {
   const code = newVoucherCode();
-  const r: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, recipient_name, recipient_email, paid_at, expires_at, source, note)
-    VALUES (${code}, ${amount}, ${extra.balance ?? amount}, ${extra.status || "active"}, 'Test', ${TEST_EMAIL}, NOW(), ${extra.expires || new Date(Date.now() + 365 * 864e5).toISOString()}, 'admin', 'AUTOMATED TEST') RETURNING id`)).rows[0];
+  const r: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, recipient_name, recipient_email, paid_at, expires_at, source, note, no_auto_send)
+    VALUES (${code}, ${amount}, ${extra.balance ?? amount}, ${extra.status || "active"}, 'Test', ${TEST_EMAIL}, NOW(), ${extra.expires || new Date(Date.now() + 365 * 864e5).toISOString()}, 'admin', 'AUTOMATED TEST', TRUE) RETURNING id`)).rows[0];
   return { id: r.id as string, code };
 }
 

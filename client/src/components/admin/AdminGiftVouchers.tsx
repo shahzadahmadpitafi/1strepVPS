@@ -12,11 +12,11 @@ import { format } from "date-fns";
 
 interface Voucher {
   id: string; code: string; initialAmount: string; balance: string; status: string; purchaserName: string | null; purchaserEmail: string | null;
-  recipientName: string | null; recipientEmail: string | null; sendAt: string | null; sentAt: string | null; expiresAt: string | null; paidAt: string | null; source: string; note: string | null; design: string; createdAt: string;
+  recipientName: string | null; recipientEmail: string | null; sendAt: string | null; sentAt: string | null; sendAttempts?: number; noAutoSend?: boolean; expiresAt: string | null; paidAt: string | null; source: string; note: string | null; design: string; createdAt: string;
 }
 interface HistoryRow { at: string; kind: string; amount: string; balanceAfter: string; note: string | null; orderNumber: string | null }
 const gbp = (v: string | number) => `£${Number(v).toFixed(2)}`;
-const KIND: Record<string, string> = { order: "Used on an order", shop: "Used in the shop", adjust: "Balance adjusted" };
+const KIND: Record<string, string> = { order: "Used on an order", shop: "Used in the shop", adjust: "Balance adjusted", restore: "Put back (order cancelled/refunded)", restore_skipped: "Not put back (voucher void)" };
 
 async function call(method: string, url: string, body?: unknown) {
   const res = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -35,7 +35,7 @@ function VoucherHistory({ id }: { id: string }) {
         <tr key={i} className="border-b last:border-0">
           <td className="py-1 pr-3 whitespace-nowrap">{format(new Date(h.at), "MMM dd yyyy HH:mm")}</td>
           <td className="pr-3">{KIND[h.kind] || h.kind}{h.orderNumber ? ` (${h.orderNumber})` : ""}</td>
-          <td className="pr-3">{h.kind === "adjust" ? (Number(h.amount) >= 0 ? `-${gbp(h.amount)}` : `+${gbp(Math.abs(Number(h.amount)))}`) : `-${gbp(h.amount)}`}</td>
+          <td className="pr-3">{h.kind === "restore" ? `+${gbp(h.amount)}` : h.kind === "restore_skipped" ? "-" : h.kind === "adjust" ? (Number(h.amount) >= 0 ? `-${gbp(h.amount)}` : `+${gbp(Math.abs(Number(h.amount)))}`) : `-${gbp(h.amount)}`}</td>
           <td className="pr-3">left {gbp(h.balanceAfter)}</td>
           <td className="text-muted-foreground">{h.note || ""}</td>
         </tr>
@@ -78,6 +78,7 @@ export default function AdminGiftVouchers() {
     onError: fail("Could not do that"),
   });
 
+  const { data: acc } = useQuery<{ months: { month: string; sold: string; issued: string; online: string; shop: string; restored: string }[]; owedPaid: number; owedFree: number; expiredUnspentPaid: number }>({ queryKey: ["/api/admin/vouchers/accounting"], refetchInterval: 120_000 });
   const t = data?.totals;
   const list = (data?.vouchers ?? []).filter((v) => !search.trim() || [v.code, v.recipientEmail, v.recipientName, v.purchaserEmail, v.purchaserName].some((x) => (x || "").toLowerCase().includes(search.trim().toLowerCase())));
   const statusBadge = (v: Voucher) => {
@@ -128,7 +129,7 @@ export default function AdminGiftVouchers() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" />Issue many at once</CardTitle><CardDescription>One per line: <code>email, name, amount</code>. Up to 100. Good for staff gifts or a competition.</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" />Issue many at once</CardTitle><CardDescription>One per line: <code>email, name, amount</code>. Up to 100. The vouchers are created at once; emails go out in the background, about 20 a minute.</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <textarea className="w-full min-h-[90px] rounded-md border bg-background p-2 text-sm font-mono" value={bulk.text} onChange={(e) => setBulk({ ...bulk, text: e.target.value })} placeholder={"sam@example.com, Sam, 25\nalex@example.com, Alex, 50"} data-testid="bulk-text" />
               <div className="grid grid-cols-2 gap-3">
@@ -142,6 +143,26 @@ export default function AdminGiftVouchers() {
           </Card>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><CardTitle>For the accounts</CardTitle><CardDescription>Gift vouchers are money we owe until they are spent. Show your accountant this (VAT treatment: ask them).</CardDescription></div>
+            <Button variant="outline" asChild><a href="/api/admin/vouchers/movements.csv" download data-testid="voucher-movements-csv"><Download className="h-4 w-4 mr-1" />Every movement (CSV)</a></Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid sm:grid-cols-3 gap-3 text-sm">
+            <div className="rounded-md border p-3"><div className="text-muted-foreground">Owed on vouchers customers paid for</div><div className="text-xl font-semibold" data-testid="acc-owed-paid">{gbp(acc?.owedPaid ?? 0)}</div></div>
+            <div className="rounded-md border p-3"><div className="text-muted-foreground">Free vouchers we issued, not yet spent</div><div className="text-xl font-semibold">{gbp(acc?.owedFree ?? 0)}</div></div>
+            <div className="rounded-md border p-3"><div className="text-muted-foreground">Paid-for vouchers that expired unspent</div><div className="text-xl font-semibold">{gbp(acc?.expiredUnspentPaid ?? 0)}</div></div>
+          </div>
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="text-left text-muted-foreground border-b"><th className="py-1 pr-3">Month</th><th className="pr-3">Sold online</th><th className="pr-3">Issued free</th><th className="pr-3">Spent online</th><th className="pr-3">Spent in shop</th><th>Put back</th></tr></thead>
+            <tbody>{(acc?.months ?? []).map((m) => (<tr key={m.month} className="border-b"><td className="py-1 pr-3">{m.month}</td><td className="pr-3">{gbp(m.sold)}</td><td className="pr-3">{gbp(m.issued)}</td><td className="pr-3">{gbp(m.online)}</td><td className="pr-3">{gbp(m.shop)}</td><td>{gbp(m.restored)}</td></tr>))}</tbody>
+          </table></div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -168,7 +189,7 @@ export default function AdminGiftVouchers() {
                         <td className="pr-3">{statusBadge(v)}</td>
                         <td className="pr-3">{v.source === "admin" ? <span className="text-muted-foreground">team{v.note ? ` (${v.note})` : ""}</span> : <>{v.purchaserName}<div className="text-xs text-muted-foreground">{v.purchaserEmail}</div></>}</td>
                         <td className="pr-3">{v.recipientName}<div className="text-xs text-muted-foreground">{v.recipientEmail}</div></td>
-                        <td className="pr-3 text-xs">{v.sentAt ? `sent ${format(new Date(v.sentAt), "MMM dd HH:mm")}` : v.sendAt ? `due ${format(new Date(v.sendAt), "MMM dd")}` : v.status === "active" ? "not sent" : "-"}</td>
+                        <td className="pr-3 text-xs">{v.sentAt ? `sent ${format(new Date(v.sentAt), "MMM dd HH:mm")}` : (v.sendAttempts ?? 0) >= 10 ? <span className="text-red-600 font-medium">EMAIL FAILED</span> : v.sendAt ? `due ${format(new Date(v.sendAt), "MMM dd HH:mm")}` : v.noAutoSend ? "not emailed" : v.status === "active" ? "sending..." : "-"}</td>
                         <td className="pr-3 text-xs">{v.expiresAt ? format(new Date(v.expiresAt), "MMM dd yyyy") : "-"}</td>
                       </tr>
                       {openId === v.id && (

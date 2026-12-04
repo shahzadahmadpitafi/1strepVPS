@@ -30,6 +30,7 @@ export default function GiftVouchers() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sendOn, setSendOn] = useState("");
+  const [sendTime, setSendTime] = useState("08:00");
   const [purchaserName, setPurchaserName] = useState("");
   const [purchaserEmail, setPurchaserEmail] = useState("");
   const [agreed, setAgreed] = useState(false);
@@ -48,7 +49,7 @@ export default function GiftVouchers() {
     try {
       const res = await fetch("/api/vouchers/start", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: finalAmount, design, forSelf, purchaserName, purchaserEmail, recipientName, recipientEmail, message, sendOn: sendOn || null }),
+        body: JSON.stringify({ amount: finalAmount, design, forSelf, purchaserName, purchaserEmail, recipientName, recipientEmail, message, sendOn: sendOn || null, sendTime }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.checkoutUrl) throw new Error(j.error || "Something went wrong. Please try again.");
@@ -122,9 +123,14 @@ export default function GiftVouchers() {
               <label className="flex items-center gap-2 text-sm"><input type="radio" checked={!sendOn} onChange={() => setSendOn("")} />Send it straight away</label>
               <label className="flex items-center gap-2 text-sm"><input type="radio" checked={!!sendOn} onChange={() => setSendOn(christmasIso())} />Pick a date</label>
               {sendOn && <Input type="date" className={`w-44 ${field}`} min={todayIso()} value={sendOn} onChange={(e) => setSendOn(e.target.value)} />}
+              {sendOn && (
+                <select aria-label="Time to send" className={`h-10 rounded-md border px-2 text-sm ${field}`} value={sendTime} onChange={(e) => setSendTime(e.target.value)} data-testid="voucher-send-time">
+                  {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => { const t = `${String(h).padStart(2, "0")}:00`; return <option key={t} value={t}>{t}</option>; })}
+                </select>
+              )}
               {sendOn && <Button type="button" variant="outline" size="sm" className="bg-white text-gray-900 border-gray-300" onClick={() => setSendOn(christmasIso())}>Christmas Day</Button>}
             </div>
-            {sendOn && <p className="text-xs text-gray-500">We email it at 8am UK time on that day. {forSelf ? "" : "You get a receipt straight away."}</p>}
+            {sendOn && <p className="text-xs text-gray-500">We email it at {sendTime} UK time on that day. {forSelf ? "" : "You get a receipt straight away."}</p>}
           </div>
 
           <div className="space-y-3">

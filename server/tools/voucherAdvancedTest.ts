@@ -3,7 +3,8 @@
  * Needs the site running on localhost:5000. Covers: several vouchers on one order, the paid-payment confirmation (with a
  * pretend Square answer), balance lookups, admin tools, expiry reminders, bulk issue, a REAL Square payment-link creation
  * (created, checked, then deleted: no money moves) and the public endpoints. Everything it makes is removed afterwards and the
- * stock is put back. It sends no email to anyone (test addresses are deliberately not valid mail addresses).
+ * stock is put back. Voucher emails go to deliberately invalid addresses; the only real mail attempt is the order/"money put back"
+ * email to voucher-test@example.com (which cannot receive mail).
  */
 import "dotenv/config";
 import crypto from "crypto";
@@ -12,7 +13,7 @@ import { db } from "../db";
 import { sql } from "drizzle-orm";
 import {
   newVoucherCode, priceVouchers, confirmVoucherPayment, voucherBalanceLookup, adminAdjustBalance, adminExtend, adminChangeRecipient,
-  adminRedeemInShop, adminBulkIssue, runVoucherTick, startVoucherPurchase, balanceEmail, expiryEmail, usedNoteEmail, recipientEmail, _resetVoucherRateLimits,
+  adminRedeemInShop, adminBulkIssue, runVoucherTick, startVoucherPurchase, restoreCancelledOrderVouchers, voucherAccounting, balanceEmail, expiryEmail, usedNoteEmail, recipientEmail, _resetVoucherRateLimits,
 } from "../giftVouchers";
 
 const BASE = "http://127.0.0.1:" + (process.env.PORT || "5000");
@@ -24,9 +25,9 @@ const check = (name: string, ok: boolean, detail = "") => { out.push(`${ok ? "PA
 
 async function mk(amount: number, o: Partial<{ status: string; expires: string; balance: number; sentAt: boolean; pendingOrder: string }> = {}) {
   const code = newVoucherCode();
-  const r: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, sent_at, square_order_id, source, note)
+  const r: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, sent_at, square_order_id, source, note, no_auto_send)
     VALUES (${code}, ${amount}, ${o.balance ?? amount}, ${o.status || "active"}, ${TAG}, ${NOMAIL}, 'Test', ${NOMAIL}, ${o.status === "pending_payment" ? null : new Date().toISOString()},
-    ${o.status === "pending_payment" ? null : (o.expires || new Date(Date.now() + 365 * 864e5).toISOString())}, ${o.sentAt ? new Date().toISOString() : null}, ${o.pendingOrder || null}, 'web', ${TAG}) RETURNING id`)).rows[0];
+    ${o.status === "pending_payment" ? null : (o.expires || new Date(Date.now() + 365 * 864e5).toISOString())}, ${o.sentAt ? new Date().toISOString() : null}, ${o.pendingOrder || null}, 'web', ${TAG}, TRUE) RETURNING id`)).rows[0];
   return { id: r.id as string, code };
 }
 const row = async (id: string): Promise<any> => (await db.execute(sql`SELECT * FROM gift_vouchers WHERE id = ${id}`)).rows[0];
@@ -179,6 +180,93 @@ const row = async (id: string): Promise<any> => (await db.execute(sql`SELECT * F
     await sq.checkout.paymentLinks.delete({ id: self.paymentLinkId! }).catch(() => {});
   } else check("buying for yourself works", false, self.error);
 
+  // ── cancelled / refunded order puts the voucher money back (once)
+  const rv = await mk(100);
+  const oR = await post("/api/orders/create-confirmed", { customerInfo: info, cartItems: cart, subtotal: price, shipping: 0, total: 0, paymentMethod: "voucher", squarePaymentId: "VOUCHER-TEST-" + crypto.randomUUID(), coupon: { vouchers: [rv.code], voucherDiscount: price } });
+  const ordR = await track(oR.j);
+  const afterUse = Number((await row(rv.id)).balance);
+  check("setup: the order used the voucher", !!ordR && Math.abs(afterUse - (100 - price)) < 0.005);
+  await restoreCancelledOrderVouchers();
+  check("a live order's voucher money is NOT touched", Number((await row(rv.id)).balance) === afterUse);
+  await db.execute(sql`UPDATE customer_orders SET status = 'cancelled' WHERE id = ${ordR.id}`);
+  const n1 = await restoreCancelledOrderVouchers();
+  const balBack = Number((await row(rv.id)).balance);
+  check("cancelling the order puts the full voucher amount back", Math.abs(balBack - 100) < 0.005 && n1 >= 1, `(£${balBack})`);
+  await restoreCancelledOrderVouchers(); await restoreCancelledOrderVouchers();
+  check("it never puts it back twice", Number((await row(rv.id)).balance) === balBack);
+  const hist: any = (await db.execute(sql`SELECT count(*) n FROM gift_voucher_redemptions WHERE voucher_id = ${rv.id} AND kind = 'restore'`)).rows[0];
+  check("the history shows the put-back line", Number(hist.n) === 1);
+  const rvx = await mk(100);
+  const oV = await post("/api/orders/create-confirmed", { customerInfo: info, cartItems: cart, subtotal: price, shipping: 0, total: 0, paymentMethod: "voucher", squarePaymentId: "VOUCHER-TEST-" + crypto.randomUUID(), coupon: { vouchers: [rvx.code], voucherDiscount: price } });
+  const ordV = await track(oV.j);
+  await db.execute(sql`UPDATE gift_vouchers SET status = 'void' WHERE id = ${rvx.id}`);
+  await db.execute(sql`UPDATE customer_orders SET status = 'refunded' WHERE id = ${ordV.id}`);
+  await restoreCancelledOrderVouchers(); await restoreCancelledOrderVouchers();
+  check("a voided voucher is not resurrected by a refund (and it does not loop)", Math.abs(Number((await row(rvx.id)).balance) - (100 - price)) < 0.005);
+
+  // ── fraud brakes
+  const FR = "limit-test@x.invalid";
+  for (let i = 0; i < 5; i++) await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, source, note, no_auto_send) VALUES (${newVoucherCode()}, 10, 10, 'active', ${TAG}, ${FR}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE)`);
+  const lim1 = await startVoucherPurchase({ amount: 10, purchaserName: TAG, purchaserEmail: FR, recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com" });
+  check("a sixth voucher in 24 hours from the same email is refused", !lim1.ok && lim1.status === 429, `(${lim1.error?.slice(0, 40)})`);
+  const FR2 = "limit-test2@x.invalid";
+  await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, source, note, no_auto_send) VALUES (${newVoucherCode()}, 250, 250, 'active', ${TAG}, ${FR2}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE), (${newVoucherCode()}, 240, 240, 'active', ${TAG}, ${FR2}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE)`);
+  const lim2 = await startVoucherPurchase({ amount: 25, purchaserName: TAG, purchaserEmail: FR2, recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com" });
+  check("more than £500 in 24 hours from one person is refused", !lim2.ok && lim2.status === 429);
+  const lim3 = await startVoucherPurchase({ amount: 10, purchaserName: TAG, purchaserEmail: "limit-test3@x.invalid", recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com", sendOn: "2030-01-01" , sendTime: "13:00" });
+  check("a normal buyer is not blocked (and the chosen send time is used)", lim3.ok, lim3.ok ? "" : `(${lim3.error})`);
+  if (lim3.ok) {
+    const l3 = await row(lim3.voucherId!);
+    check("the delivery time of day is saved (13:00 UK = 13:00 UTC in January)", String(new Date(l3.send_at).toISOString()).startsWith("2030-01-01T13:00"), `(${new Date(l3.send_at).toISOString()})`);
+    await new SquareClient({ token: process.env.SQUARE_ACCESS_TOKEN, environment: SquareEnvironment.Production }).checkout.paymentLinks.delete({ id: lim3.paymentLinkId! }).catch(() => {});
+  }
+
+  // ── email that cannot be delivered: the team is told once, and it stops retrying
+  const bad = await mk(10);
+  await db.execute(sql`UPDATE gift_vouchers SET recipient_email = 'not-an-address', no_auto_send = FALSE, recipient_name = 'EmailFail' WHERE id = ${bad.id}`);
+  await db.execute(sql`UPDATE gift_vouchers SET paid_at = NOW() - INTERVAL '5 minutes' WHERE id = ${bad.id}`);
+  await runVoucherTick(); await runVoucherTick();
+  const badRow = await row(bad.id);
+  const alerts: any = (await db.execute(sql`SELECT count(*) n FROM admin_notifications WHERE title LIKE '%Gift voucher email NOT delivered%' AND message LIKE ${"%" + bad.code + "%"}`)).rows[0];
+  check("an undeliverable voucher email raises exactly one alert and stops retrying", badRow.send_attempts >= 10 && !!badRow.send_alerted_at && Number(alerts.n) === 1, `(attempts ${badRow.send_attempts}, alerts ${alerts.n})`);
+  await db.execute(sql`DELETE FROM admin_notifications WHERE title LIKE '%Gift voucher email NOT delivered%' AND message LIKE ${"%" + bad.code + "%"}`);
+
+  // ── bulk issue is instant and does not email unless asked
+  const t0 = Date.now();
+  const bulk2: any = await adminBulkIssue(Array.from({ length: 12 }, (_, i) => ({ email: `bulk${i}@x.invalid`, name: "B" + i, amount: 5 })), { note: TAG, sendEmails: false });
+  const bulkRows: any = (await db.execute(sql`SELECT count(*) n FROM gift_vouchers WHERE note = ${TAG} AND recipient_email LIKE 'bulk%@x.invalid' AND no_auto_send`)).rows[0];
+  check("bulk issue of 12 is instant and flagged 'do not auto-email'", bulk2.results.every((r: any) => r.ok) && Date.now() - t0 < 4000 && Number(bulkRows.n) === 12, `(${Date.now() - t0}ms)`);
+  const bulk3: any = await adminBulkIssue([{ email: "bulkmail@x.invalid", amount: 5 }], { note: TAG, sendEmails: true });
+  const bm: any = (await db.execute(sql`SELECT no_auto_send FROM gift_vouchers WHERE recipient_email = 'bulkmail@x.invalid' AND note = ${TAG}`)).rows[0];
+  check("bulk issue with emails switched on leaves it for the background sender", bulk3.results[0].ok && bm.no_auto_send === false);
+  await db.execute(sql`UPDATE gift_vouchers SET no_auto_send = TRUE WHERE recipient_email = 'bulkmail@x.invalid' AND note = ${TAG}`);
+
+  // ── abandoned pending vouchers: checked less and less, closed after 14 days, never lost if paid
+  const oldPaid = await mk(25, { status: "pending_payment", pendingOrder: "TEST-OLD-ORDER" });
+  await db.execute(sql`UPDATE gift_vouchers SET created_at = NOW() - INTERVAL '15 days' WHERE id = ${oldPaid.id}`);
+  const noOrder = await mk(25, { status: "pending_payment" });
+  await db.execute(sql`UPDATE gift_vouchers SET created_at = NOW() - INTERVAL '2 days' WHERE id = ${noOrder.id}`);
+  const fresh = await mk(25, { status: "pending_payment", pendingOrder: "TEST-FRESH-ORDER" });
+  await db.execute(sql`UPDATE gift_vouchers SET created_at = NOW() - INTERVAL '5 minutes' WHERE id = ${fresh.id}`);
+  await runVoucherTick();
+  check("a 15-day-old unpaid pending voucher is cleared away", !(await row(oldPaid.id)));
+  check("a pending voucher with no Square order is cleared after a day", !(await row(noOrder.id)));
+  const freshRow = await row(fresh.id);
+  check("a recent pending voucher is kept, and was checked", !!freshRow && freshRow.status === "pending_payment" && !!freshRow.last_checked_at);
+  // paid but forgotten for 15 days: the final check must activate it, not delete it
+  const lateP = await mk(25, { status: "pending_payment", pendingOrder: "TEST-LATE-PAID" });
+  await db.execute(sql`UPDATE gift_vouchers SET created_at = NOW() - INTERVAL '15 days' WHERE id = ${lateP.id}`);
+  const lateState = await confirmVoucherPayment(lateP.id, async () => ({ state: "COMPLETED", totalMoney: { amount: BigInt(2500) }, tenders: [{ type: "CARD", cardDetails: { status: "CAPTURED" } }] }));
+  check("a late payment still activates an old pending voucher", lateState === "active" && (await row(lateP.id)).status === "active");
+
+  // ── printable PDF + accounting
+  const pdf = await fetch(BASE + `/api/vouchers/pdf/${a.id}`);
+  const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+  check("the printable PDF is a real PDF", pdf.status === 200 && (pdf.headers.get("content-type") || "").includes("pdf") && pdfBytes.slice(0, 4).toString() === "%PDF" && pdfBytes.length > 20000, `(${pdf.status}, ${pdfBytes.length} bytes)`);
+  check("no PDF for an unknown or unpaid voucher", (await fetch(BASE + `/api/vouchers/pdf/${crypto.randomUUID()}`)).status === 404 && (await fetch(BASE + `/api/vouchers/pdf/${fresh.id}`)).status === 404);
+  const acc: any = await voucherAccounting();
+  check("accounting report returns months and totals", Array.isArray(acc.months) && acc.months.length >= 1 && acc.owedPaid >= 0 && typeof acc.expiredUnspentPaid === "number", JSON.stringify({ m: acc.months[0]?.month, owed: acc.owedPaid }));
+
   // ── tidy up everything the test made
   const mine = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE note = ${TAG} OR purchaser_name = ${TAG}`)).rows.map((r: any) => r.id);
   for (const id of orderIds) {
@@ -189,7 +277,7 @@ const row = async (id: string): Promise<any> => (await db.execute(sql`SELECT * F
   }
   for (const id of mine) await db.execute(sql`DELETE FROM gift_voucher_redemptions WHERE voucher_id = ${id}`);
   await db.execute(sql`DELETE FROM gift_vouchers WHERE note = ${TAG} OR purchaser_name = ${TAG}`);
-  await db.execute(sql`DELETE FROM admin_notifications WHERE created_at > NOW() - INTERVAL '15 minutes' AND (message LIKE ${"%" + TAG + "%"} OR message LIKE '%Voucher Tester%' OR title = 'Gift voucher problem' OR title LIKE '%payment check%')`).catch(() => {});
+  await db.execute(sql`DELETE FROM admin_notifications WHERE created_at > NOW() - INTERVAL '15 minutes' AND (message LIKE ${"%" + TAG + "%"} OR message LIKE '%Voucher Tester%' OR title = 'Gift voucher problem' OR title LIKE '%payment check%' OR title LIKE '%Gift voucher email NOT delivered%' OR title = 'Gift voucher money put back' OR title LIKE '%Check this gift voucher purchase%' OR title = 'Gift voucher sold' AND message LIKE '%AUTOMATED%')`).catch(() => {});
   await db.execute(sql`UPDATE product_variants SET stock_quantity = ${variant.stock} WHERE id = ${variant.id}`);
   await db.execute(sql`DELETE FROM stock_audit WHERE variant_id = ${variant.id} AND changed_at > NOW() - INTERVAL '15 minutes'`);
   try { const m = await import("../squarePosSync"); await m.pushStockToSquare([variant.id]); } catch { /* the 5-minute sync will fix it */ }

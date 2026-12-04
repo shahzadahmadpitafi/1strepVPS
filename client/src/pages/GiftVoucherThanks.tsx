@@ -42,6 +42,7 @@ export default function GiftVoucherThanks() {
             <p className="text-gray-500 text-sm mt-3">{s.forSelf ? "Check your inbox (and junk folder) for the email with your code." : "A receipt is on its way to your email."}</p>
             <div className="mt-6 flex flex-wrap gap-3 justify-center">
               <Button className="bg-black text-white hover:bg-gray-800" onClick={() => (window.location.href = "/shop-clean")}>Keep shopping</Button>
+              <Button variant="outline" className="bg-white text-gray-900 border-gray-300" onClick={() => window.open(`/api/vouchers/pdf/${encodeURIComponent(id)}`, "_blank")} data-testid="voucher-pdf">Download printable PDF</Button>
               <Button variant="outline" className="bg-white text-gray-900 border-gray-300" onClick={() => (window.location.href = "/gift-vouchers")}>Buy another</Button>
             </div>
           </div>

@@ -57,6 +57,11 @@ export async function ensureVoucherTables() {
   await db.execute(sql`ALTER TABLE gift_vouchers ADD COLUMN IF NOT EXISTS first_use_notified_at TIMESTAMPTZ`);
   await db.execute(sql`ALTER TABLE gift_voucher_redemptions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'order'`);
   await db.execute(sql`ALTER TABLE gift_voucher_redemptions ADD COLUMN IF NOT EXISTS note TEXT`);
+  for (const col of [
+    "send_attempts INT NOT NULL DEFAULT 0", "last_send_try_at TIMESTAMPTZ", "send_alerted_at TIMESTAMPTZ",
+    "receipt_attempts INT NOT NULL DEFAULT 0", "last_receipt_try_at TIMESTAMPTZ", "no_auto_send BOOLEAN NOT NULL DEFAULT FALSE",
+    "last_checked_at TIMESTAMPTZ", "buyer_ip TEXT",
+  ]) await db.execute(sql.raw(`ALTER TABLE gift_vouchers ADD COLUMN IF NOT EXISTS ${col}`));
   await db.execute(sql`CREATE INDEX IF NOT EXISTS gift_vouchers_status_idx ON gift_vouchers (status)`);
 }
 
@@ -112,7 +117,8 @@ export function recipientEmail(v: any): { subject: string; html: string } {
       <div style="font-size:15px;line-height:1.5;margin-top:8px">${v.source === "admin" ? "Here is a gift voucher from 1stRep." : mine ? "Here is your gift voucher. Keep this email safe." : `${from} has sent you a 1stRep gift voucher.`}</div></td></tr>
     ${msg}
     <tr><td style="padding:16px 32px">${cardHtml(v)}</td></tr>
-    <tr><td align="center" style="padding:4px 32px 20px">${button(`${SITE}/shop-clean`, "SHOP NOW")}</td></tr>
+    <tr><td align="center" style="padding:4px 32px 8px">${button(`${SITE}/shop-clean`, "SHOP NOW")}</td></tr>
+    ${v.id ? `<tr><td align="center" style="padding:0 32px 20px;font-size:13px"><a href="${SITE}/api/vouchers/pdf/${esc(v.id)}" style="color:#555">Download a printable PDF of this voucher</a></td></tr>` : ""}
     <tr><td style="padding:0 32px 24px;font-size:14px;line-height:1.6;color:#333"><b>How to use it</b><br>1. Choose your items at 1strep.com<br>2. At checkout, type the code above into the <b>Gift voucher</b> box and press Apply<br>3. If you spend less than the full amount, the rest stays on your code for next time</td></tr>
     ${FOOT}`) };
 }
@@ -152,22 +158,49 @@ export function usedNoteEmail(v: any, used: number): { subject: string; html: st
       <div style="font-size:15px;line-height:1.6;margin-top:10px">${esc(v.recipient_name || "The person you gave it to")} has just used <b>&pound;${money(used)}</b> of the gift voucher you bought. We thought you'd like to know.</div></td></tr>`) };
 }
 
+/** Tell the team (bell + dashboard) that a voucher email could not be delivered. Once per voucher. */
+async function alertEmailProblem(id: string, what: string) {
+  const c: any = (await db.execute(sql`UPDATE gift_vouchers SET send_alerted_at = NOW() WHERE id = ${id} AND send_alerted_at IS NULL RETURNING code, recipient_name, recipient_email`)).rows[0];
+  if (!c) return;
+  await db.execute(sql`INSERT INTO admin_notifications (type, title, message, link, is_read) VALUES ('system', '🎁 Gift voucher email NOT delivered', ${`Voucher ${c.code} for ${c.recipient_name || "the recipient"} (${c.recipient_email}): ${what}. Open Marketing > Gift vouchers and use "Change email & resend".`}, '/admin/marketing', false)`).catch(() => {});
+}
+
+export function restoredEmail(v: any, amount: number): { subject: string; html: string } {
+  return { subject: `£${money(amount)} has been put back on your gift voucher`, html: SHELL(`
+    ${header(v.design)}
+    <tr><td style="padding:28px 32px 8px"><div style="font-size:20px;font-weight:bold">Your voucher balance is back</div>
+      <div style="font-size:15px;line-height:1.6;margin-top:10px">Because your order was cancelled, we have put <b>&pound;${money(amount)}</b> back on your gift voucher. You can use it any time before ${esc(dateUk(v.expires_at))}.</div></td></tr>
+    <tr><td style="padding:16px 32px">${cardHtml(v, true)}</td></tr>
+    <tr><td align="center" style="padding:4px 32px 24px">${button(`${SITE}/shop-clean`, "SHOP NOW")}</td></tr>`) };
+}
+
 async function sendRecipient(id: string): Promise<boolean> {
   const v: any = (await db.execute(sql`SELECT * FROM gift_vouchers WHERE id = ${id}`)).rows[0];
-  if (!v || v.status !== "active" || !emailOk(v.recipient_email)) return false;
+  if (!v || v.status !== "active") return false;
+  if (!emailOk(v.recipient_email)) {
+    await db.execute(sql`UPDATE gift_vouchers SET send_attempts = 10, last_send_try_at = NOW() WHERE id = ${id}`);
+    await alertEmailProblem(id, "the recipient's email address is not valid");
+    return false;
+  }
   const { subject, html } = recipientEmail(v);
   const ok = await sendEmail(v.recipient_email, subject, html);
-  if (ok) await db.execute(sql`UPDATE gift_vouchers SET sent_at = NOW() WHERE id = ${id}`);
+  if (ok) await db.execute(sql`UPDATE gift_vouchers SET sent_at = NOW(), send_attempts = 0 WHERE id = ${id}`);
+  else {
+    const r: any = (await db.execute(sql`UPDATE gift_vouchers SET send_attempts = send_attempts + 1, last_send_try_at = NOW() WHERE id = ${id} RETURNING send_attempts`)).rows[0];
+    if (r && r.send_attempts >= 10) await alertEmailProblem(id, "the email system could not send it after 10 tries");
+  }
   return ok;
 }
 async function sendReceipt(id: string): Promise<boolean> {
   const v: any = (await db.execute(sql`SELECT * FROM gift_vouchers WHERE id = ${id}`)).rows[0];
-  if (!v || !emailOk(v.purchaser_email) || v.source === "admin") return false;
+  if (!v || v.source === "admin") return false;
   // buying it for yourself: the voucher email already is the receipt
   if (v.for_self || String(v.purchaser_email).toLowerCase() === String(v.recipient_email).toLowerCase()) return false;
+  if (!emailOk(v.purchaser_email)) { await db.execute(sql`UPDATE gift_vouchers SET receipt_attempts = 6 WHERE id = ${id}`); return false; }
   const { subject, html } = receiptEmail(v);
   const ok = await sendEmail(v.purchaser_email, subject, html);
   if (ok) await db.execute(sql`UPDATE gift_vouchers SET receipt_sent_at = NOW() WHERE id = ${id}`);
+  else await db.execute(sql`UPDATE gift_vouchers SET receipt_attempts = receipt_attempts + 1, last_receipt_try_at = NOW() WHERE id = ${id}`);
   return ok;
 }
 
@@ -180,7 +213,7 @@ function tooManyStarts(ip: string): boolean {
   return ++a.n > 8;
 }
 
-export interface StartInput { amount: number; purchaserName: string; purchaserEmail: string; recipientName: string; recipientEmail: string; message?: string; sendOn?: string | null; design?: string; forSelf?: boolean; origin: string; ip?: string }
+export interface StartInput { amount: number; purchaserName: string; purchaserEmail: string; recipientName: string; recipientEmail: string; message?: string; sendOn?: string | null; sendTime?: string | null; design?: string; forSelf?: boolean; origin: string; ip?: string }
 
 export async function startVoucherPurchase(p: StartInput): Promise<{ ok: boolean; status: number; error?: string; voucherId?: string; checkoutUrl?: string; paymentLinkId?: string }> {
   if (p.ip && tooManyStarts(p.ip)) return { ok: false, status: 429, error: "Too many attempts. Please try again in a few minutes." };
@@ -201,7 +234,8 @@ export async function startVoucherPurchase(p: StartInput): Promise<{ ok: boolean
   let sendAt: string | null = null;
   if (p.sendOn) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.sendOn) || isNaN(Date.parse(p.sendOn))) return { ok: false, status: 400, error: "Invalid delivery date" };
-    const iso = ukLocalToUtcIso(`${p.sendOn}T08:00`);
+    const time = /^(0[6-9]|1\d|2[0-2]):00$/.test(String(p.sendTime || "")) ? String(p.sendTime) : "08:00";
+    const iso = ukLocalToUtcIso(`${p.sendOn}T${time}`);
     if (new Date(iso).getTime() > Date.now() + 5 * 60 * 1000) {
       if (new Date(iso).getTime() > Date.now() + 366 * 86400 * 1000) return { ok: false, status: 400, error: "Pick a delivery date within the next year" };
       sendAt = iso;
@@ -210,9 +244,18 @@ export async function startVoucherPurchase(p: StartInput): Promise<{ ok: boolean
   const locationId = process.env.SQUARE_LOCATION_ID;
   if (!locationId || !process.env.SQUARE_ACCESS_TOKEN) return { ok: false, status: 500, error: "Card payments are not available right now" };
 
+  // Fraud brake: stolen cards are often used to buy vouchers. Per person (email) and per connection (IP) in any 24 hours.
+  const ipKey = p.ip || "";
+  const lim: any = (await db.execute(sql`SELECT
+      COUNT(*) FILTER (WHERE lower(purchaser_email) = ${purchaserEmail}) AS ne, COALESCE(SUM(initial_amount) FILTER (WHERE lower(purchaser_email) = ${purchaserEmail}), 0) AS se,
+      COUNT(*) FILTER (WHERE buyer_ip = ${ipKey}) AS ni, COALESCE(SUM(initial_amount) FILTER (WHERE buyer_ip = ${ipKey}), 0) AS si
+    FROM gift_vouchers WHERE source = 'web' AND ((status = 'active' AND paid_at > NOW() - INTERVAL '24 hours') OR (status = 'pending_payment' AND created_at > NOW() - INTERVAL '30 minutes'))`)).rows[0];
+  if (Number(lim.ne) >= 5 || Number(lim.se) + amount > 500 || (ipKey && (Number(lim.ni) >= 8 || Number(lim.si) + amount > 800)))
+    return { ok: false, status: 429, error: "To protect against fraud we limit gift vouchers to £500 per person per day. If you need more, please email info@1strep.com." };
+
   const code = await uniqueCode();
-  const row: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, message, send_at, source, design, for_self)
-    VALUES (${code}, ${amount}, ${amount}, 'pending_payment', ${purchaserName}, ${purchaserEmail}, ${recipientName}, ${recipientEmailAddr}, ${message || null}, ${sendAt}, 'web', ${design}, ${forSelf}) RETURNING id`)).rows[0];
+  const row: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, message, send_at, source, design, for_self, buyer_ip)
+    VALUES (${code}, ${amount}, ${amount}, 'pending_payment', ${purchaserName}, ${purchaserEmail}, ${recipientName}, ${recipientEmailAddr}, ${message || null}, ${sendAt}, 'web', ${design}, ${forSelf}, ${ipKey || null}) RETURNING id`)).rows[0];
   const id: string = row.id;
   try {
     const makeLink = (withEmail: boolean) => square().checkout.paymentLinks.create({
@@ -259,10 +302,16 @@ export async function confirmVoucherPayment(id: string, lookup: OrderLookup = de
   } catch (e: any) { console.warn("[Voucher] could not check Square:", e?.message || e); return "pending"; }
 
   const claimed: any = (await db.execute(sql`UPDATE gift_vouchers SET status = 'active', paid_at = NOW(),
-      expires_at = NOW() + (${VOUCHER_EXPIRY_MONTHS} || ' months')::interval WHERE id = ${id} AND status = 'pending_payment' RETURNING id, send_at, initial_amount, purchaser_name`)).rows[0];
+      expires_at = NOW() + (${VOUCHER_EXPIRY_MONTHS} || ' months')::interval WHERE id = ${id} AND status = 'pending_payment' RETURNING id, send_at, initial_amount, purchaser_name, purchaser_email`)).rows[0];
   if (!claimed) return "active"; // someone else just did it
   console.log(`[Voucher] ${id} paid: £${money(Number(claimed.initial_amount))}`);
   await db.execute(sql`INSERT INTO admin_notifications (type, title, message, link, is_read) VALUES ('system', 'Gift voucher sold', ${`${claimed.purchaser_name || "A customer"} bought a £${money(Number(claimed.initial_amount))} gift voucher.`}, '/admin/marketing', false)`).catch(() => {});
+  try {
+    const rec: any = (await db.execute(sql`SELECT COUNT(*) AS n, COALESCE(SUM(initial_amount),0) AS s FROM gift_vouchers WHERE lower(purchaser_email) = lower(${claimed.purchaser_email}) AND source = 'web' AND status = 'active' AND paid_at > NOW() - INTERVAL '24 hours'`)).rows[0];
+    if (Number(claimed.initial_amount) >= 150 || Number(rec.n) >= 3) {
+      await db.execute(sql`INSERT INTO admin_notifications (type, title, message, link, is_read) VALUES ('system', '⚠️ Check this gift voucher purchase', ${`${claimed.purchaser_name || "A customer"} (${claimed.purchaser_email}) has bought ${rec.n} voucher(s) worth £${money(Number(rec.s))} in 24 hours (this one £${money(Number(claimed.initial_amount))}). Large or repeated voucher buys are a common card-fraud pattern: have a quick look in Square.`}, '/admin/marketing', false)`);
+    }
+  } catch { /* never let an alert stop a sale */ }
   sendReceipt(id).catch((e) => console.error("[Voucher] receipt failed:", e));
   if (!claimed.send_at || new Date(claimed.send_at) <= new Date()) sendRecipient(id).catch((e) => console.error("[Voucher] recipient email failed:", e));
   return "active";
@@ -394,7 +443,7 @@ export async function adminExtend(id: string, months: number, who: string): Prom
 export async function adminChangeRecipient(id: string, email: string, name: string | null): Promise<{ ok: boolean; error?: string; emailed?: boolean }> {
   email = String(email || "").trim().toLowerCase();
   if (!emailOk(email)) return { ok: false, error: "Enter a valid email address" };
-  const r: any = await db.execute(sql`UPDATE gift_vouchers SET recipient_email = ${email}, recipient_name = COALESCE(${name?.trim() || null}, recipient_name), sent_at = NULL, send_at = NULL WHERE id = ${id} AND status = 'active'`);
+  const r: any = await db.execute(sql`UPDATE gift_vouchers SET recipient_email = ${email}, recipient_name = COALESCE(${name?.trim() || null}, recipient_name), sent_at = NULL, send_at = NULL, send_attempts = 0, send_alerted_at = NULL, no_auto_send = FALSE WHERE id = ${id} AND status = 'active'`);
   if (!r.rowCount) return { ok: false, error: "Only an active voucher can be changed" };
   return { ok: true, emailed: await sendRecipient(id) };
 }
@@ -406,6 +455,7 @@ export async function adminRedeemInShop(codeInput: string, amount: number, note:
   const left = await redeemVoucher(p.id, Math.round(amount * 100) / 100, null, { kind: "shop", note: `${who}${note ? ": " + note.slice(0, 150) : ""}` });
   return left === null ? { ok: false, error: "Could not take the amount off (balance changed). Please try again." } : { ok: true, balanceLeft: left };
 }
+/** Creates the vouchers straight away. Emails (if wanted) are sent by the background job, about 20 a minute, so the screen never waits. */
 export async function adminBulkIssue(rows: { email: string; name?: string; amount: number }[], opts: { message?: string; note?: string; design?: string; sendEmails: boolean }) {
   const results: { email: string; ok: boolean; code?: string; error?: string }[] = [];
   if (rows.length > 100) return { error: "Please do up to 100 at a time" as const, results };
@@ -414,28 +464,94 @@ export async function adminBulkIssue(rows: { email: string; name?: string; amoun
     if (!emailOk(email) || !(amount >= 1 && amount <= 500)) { results.push({ email, ok: false, error: !emailOk(email) ? "bad email" : "amount must be £1-£500" }); continue; }
     try {
       const code = await uniqueCode();
-      const row: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, recipient_name, recipient_email, message, paid_at, expires_at, source, note, design)
+      await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, recipient_name, recipient_email, message, paid_at, expires_at, source, note, design, no_auto_send)
         VALUES (${code}, ${amount}, ${amount}, 'active', '1stRep', ${String(r.name || "").trim().slice(0, 80) || null}, ${email}, ${String(opts.message || "").trim().slice(0, 400) || null}, NOW(),
-        NOW() + (${VOUCHER_EXPIRY_MONTHS} || ' months')::interval, 'admin', ${String(opts.note || "").trim().slice(0, 200) || "Bulk issue"}, ${designOf(opts.design).key}) RETURNING id`)).rows[0];
-      if (opts.sendEmails) { await sendRecipient(row.id); await new Promise((x) => setTimeout(x, 1100)); }
+        NOW() + (${VOUCHER_EXPIRY_MONTHS} || ' months')::interval, 'admin', ${String(opts.note || "").trim().slice(0, 200) || "Bulk issue"}, ${designOf(opts.design).key}, ${!opts.sendEmails})`);
       results.push({ email, ok: true, code });
     } catch (e: any) { results.push({ email, ok: false, error: "could not create" }); }
   }
   return { results };
 }
 
+/** Puts voucher money back when the order it paid for was cancelled or refunded. Safe to run again and again. */
+export async function restoreCancelledOrderVouchers(): Promise<number> {
+  const rows = (await db.execute(sql`SELECT r.order_id, r.voucher_id, o.order_number, o.customer_email,
+      COALESCE(SUM(r.amount) FILTER (WHERE r.kind = 'order'), 0) AS used,
+      COALESCE(SUM(r.amount) FILTER (WHERE r.kind IN ('restore', 'restore_skipped')), 0) AS back
+    FROM gift_voucher_redemptions r JOIN customer_orders o ON o.id = r.order_id
+    WHERE o.status IN ('cancelled', 'refunded') AND r.kind IN ('order', 'restore', 'restore_skipped')
+    GROUP BY r.order_id, r.voucher_id, o.order_number, o.customer_email
+    HAVING COALESCE(SUM(r.amount) FILTER (WHERE r.kind = 'order'), 0) - COALESCE(SUM(r.amount) FILTER (WHERE r.kind IN ('restore', 'restore_skipped')), 0) > 0.004 LIMIT 20`)).rows as any[];
+  let n = 0;
+  for (const r of rows) {
+    const amt = Math.round((Number(r.used) - Number(r.back)) * 100) / 100;
+    const upd: any = (await db.execute(sql`UPDATE gift_vouchers SET balance = balance + ${amt}, expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW() + INTERVAL '30 days')
+      WHERE id = ${r.voucher_id} AND status = 'active' RETURNING balance, code, design, initial_amount, recipient_name, expires_at`)).rows[0];
+    if (!upd) {
+      await db.execute(sql`INSERT INTO gift_voucher_redemptions (voucher_id, order_id, amount, balance_after, kind, note) VALUES (${r.voucher_id}, ${r.order_id}, ${amt}, 0, 'restore_skipped', ${`order ${r.order_number} was cancelled but the voucher is void, so nothing was put back`})`);
+      continue;
+    }
+    await db.execute(sql`INSERT INTO gift_voucher_redemptions (voucher_id, order_id, amount, balance_after, kind, note) VALUES (${r.voucher_id}, ${r.order_id}, ${amt}, ${upd.balance}, 'restore', ${`order ${r.order_number} was cancelled/refunded: money put back`})`);
+    await db.execute(sql`INSERT INTO admin_notifications (type, title, message, link, is_read) VALUES ('system', 'Gift voucher money put back', ${`Order ${r.order_number} was cancelled/refunded, so £${money(amt)} went back onto voucher ${upd.code}. Remember to refund only the card part to the customer.`}, '/admin/marketing', false)`).catch(() => {});
+    if (emailOk(r.customer_email)) {
+      const m = restoredEmail({ ...upd, balance: upd.balance }, amt);
+      await sendEmail(r.customer_email, m.subject, m.html).catch(() => {});
+    }
+    n++;
+  }
+  return n;
+}
+
+/** Month-by-month sold / spent / put back, and what is still owed. */
+export async function voucherAccounting() {
+  const months = (await db.execute(sql`WITH s AS (
+      SELECT date_trunc('month', paid_at) m, COALESCE(SUM(initial_amount) FILTER (WHERE source = 'web'), 0) sold, COALESCE(SUM(initial_amount) FILTER (WHERE source = 'admin'), 0) issued
+      FROM gift_vouchers WHERE paid_at IS NOT NULL AND status IN ('active', 'void') GROUP BY 1),
+    r AS (SELECT date_trunc('month', created_at) m, COALESCE(SUM(amount) FILTER (WHERE kind = 'order'), 0) online, COALESCE(SUM(amount) FILTER (WHERE kind = 'shop'), 0) shop, COALESCE(SUM(amount) FILTER (WHERE kind = 'restore'), 0) restored
+      FROM gift_voucher_redemptions GROUP BY 1)
+    SELECT to_char(COALESCE(s.m, r.m), 'YYYY-MM') AS month, COALESCE(s.sold, 0) AS sold, COALESCE(s.issued, 0) AS issued, COALESCE(r.online, 0) AS online, COALESCE(r.shop, 0) AS shop, COALESCE(r.restored, 0) AS restored
+    FROM s FULL JOIN r ON s.m = r.m ORDER BY 1 DESC LIMIT 24`)).rows;
+  const t: any = (await db.execute(sql`SELECT
+      COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'web' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS owed_paid,
+      COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'admin' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS owed_free,
+      COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'web' AND expires_at <= NOW()), 0) AS expired_paid
+    FROM gift_vouchers`)).rows[0];
+  return { months, owedPaid: Number(t.owed_paid), owedFree: Number(t.owed_free), expiredUnspentPaid: Number(t.expired_paid) };
+}
+
 // ───────────────────────────── background + routes ─────────────────────────────
 
 export async function runVoucherTick() {
-  // paid but the buyer closed the page? check the ones from the last 3 days
-  const pending = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE status = 'pending_payment' AND square_order_id IS NOT NULL
-    AND created_at < NOW() - INTERVAL '90 seconds' AND created_at > NOW() - INTERVAL '3 days' LIMIT 30`)).rows as any[];
-  for (const p of pending) await confirmVoucherPayment(p.id);
-  await db.execute(sql`DELETE FROM gift_vouchers WHERE status = 'pending_payment' AND created_at < NOW() - INTERVAL '3 days'`);
-  // scheduled gifts that are due
-  const due = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE status = 'active' AND sent_at IS NULL AND (send_at IS NULL OR send_at <= NOW()) AND paid_at < NOW() - INTERVAL '20 seconds' LIMIT 20`)).rows as any[];
-  for (const d of due) await sendRecipient(d.id);
-  // 30-day expiry reminder, once, only if there is money left
+  // 1. Paid but the buyer closed the page? Ask Square. Often while it is fresh, then less and less.
+  const pending = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE status = 'pending_payment' AND square_order_id IS NOT NULL AND created_at < NOW() - INTERVAL '90 seconds' AND created_at > NOW() - INTERVAL '14 days'
+    AND (last_checked_at IS NULL OR last_checked_at < NOW() - (CASE WHEN created_at > NOW() - INTERVAL '1 hour' THEN INTERVAL '1 minute' WHEN created_at > NOW() - INTERVAL '3 days' THEN INTERVAL '15 minutes' ELSE INTERVAL '6 hours' END))
+    ORDER BY created_at LIMIT 30`)).rows as any[];
+  for (const p of pending) { await db.execute(sql`UPDATE gift_vouchers SET last_checked_at = NOW() WHERE id = ${p.id}`); await confirmVoucherPayment(p.id); }
+
+  // 2. Abandoned for two weeks: one last look at Square, then close the payment link so nobody can pay for a voucher we have deleted
+  const stale = (await db.execute(sql`SELECT id, payment_link_id FROM gift_vouchers WHERE status = 'pending_payment' AND created_at < NOW() - INTERVAL '14 days' LIMIT 20`)).rows as any[];
+  for (const st of stale) {
+    const state = await confirmVoucherPayment(st.id);
+    if (state !== "pending") continue;
+    if (st.payment_link_id) { try { await square().checkout.paymentLinks.delete({ id: st.payment_link_id }); } catch (e: any) { if (e?.statusCode !== 404) { console.warn("[Voucher] could not close payment link, keeping the row:", e?.message || e); continue; } } }
+    await db.execute(sql`DELETE FROM gift_vouchers WHERE id = ${st.id} AND status = 'pending_payment'`);
+  }
+  await db.execute(sql`DELETE FROM gift_vouchers WHERE status = 'pending_payment' AND square_order_id IS NULL AND created_at < NOW() - INTERVAL '1 day'`);
+
+  // 3. Scheduled gifts that are due, and any whose email failed before (retried less and less often, then the team is alerted)
+  const due = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE status = 'active' AND sent_at IS NULL AND NOT no_auto_send AND (send_at IS NULL OR send_at <= NOW()) AND paid_at < NOW() - INTERVAL '20 seconds'
+    AND send_attempts < 10 AND (last_send_try_at IS NULL OR last_send_try_at < NOW() - (send_attempts * INTERVAL '2 minutes')) ORDER BY paid_at LIMIT 20`)).rows as any[];
+  for (const d of due) { await sendRecipient(d.id); await new Promise((x) => setTimeout(x, 1100)); }
+  // receipts that failed
+  const rcpt = (await db.execute(sql`SELECT id FROM gift_vouchers WHERE status = 'active' AND source = 'web' AND NOT for_self AND receipt_sent_at IS NULL AND lower(purchaser_email) <> lower(recipient_email)
+    AND paid_at > NOW() - INTERVAL '3 days' AND paid_at < NOW() - INTERVAL '2 minutes' AND receipt_attempts < 6
+    AND (last_receipt_try_at IS NULL OR last_receipt_try_at < NOW() - ((receipt_attempts + 1) * INTERVAL '3 minutes')) LIMIT 10`)).rows as any[];
+  for (const r of rcpt) { await sendReceipt(r.id); await new Promise((x) => setTimeout(x, 1100)); }
+
+  // 4. Money back onto vouchers for cancelled / refunded orders
+  await restoreCancelledOrderVouchers();
+
+  // 5. 30-day expiry reminder, once, only if there is money left
   const soon = (await db.execute(sql`SELECT * FROM gift_vouchers WHERE status = 'active' AND balance > 0 AND sent_at IS NOT NULL AND expiry_reminded_at IS NULL
     AND expires_at > NOW() AND expires_at < NOW() + INTERVAL '30 days' LIMIT 15`)).rows as any[];
   for (const v of soon) {
@@ -461,7 +577,7 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
     try {
       const b = req.body || {};
       const origin = `${req.get("host")?.includes("1strep.com") ? "https" : req.protocol}://${req.get("host")}`;
-      const r = await startVoucherPurchase({ amount: Number(b.amount), purchaserName: b.purchaserName, purchaserEmail: b.purchaserEmail, recipientName: b.recipientName, recipientEmail: b.recipientEmail, message: b.message, sendOn: b.sendOn || null, design: b.design, forSelf: !!b.forSelf, origin, ip: req.ip });
+      const r = await startVoucherPurchase({ amount: Number(b.amount), purchaserName: b.purchaserName, purchaserEmail: b.purchaserEmail, recipientName: b.recipientName, recipientEmail: b.recipientEmail, message: b.message, sendOn: b.sendOn || null, sendTime: b.sendTime || null, design: b.design, forSelf: !!b.forSelf, origin, ip: req.ip });
       if (!r.ok) return res.status(r.status).json({ error: r.error });
       res.json({ checkoutUrl: r.checkoutUrl, voucherId: r.voucherId });
     } catch (e: any) { console.error("[Voucher] start error:", e); res.status(500).json({ error: "Something went wrong. Please try again." }); }
@@ -479,7 +595,7 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
 
   app.get("/api/admin/vouchers", auth, admin, async (_req, res) => {
     const rows = (await db.execute(sql`SELECT id, code, initial_amount AS "initialAmount", balance, status, purchaser_name AS "purchaserName", purchaser_email AS "purchaserEmail",
-      recipient_name AS "recipientName", recipient_email AS "recipientEmail", send_at AS "sendAt", sent_at AS "sentAt", expires_at AS "expiresAt", paid_at AS "paidAt", source, note, design, created_at AS "createdAt"
+      recipient_name AS "recipientName", recipient_email AS "recipientEmail", send_at AS "sendAt", sent_at AS "sentAt", send_attempts AS "sendAttempts", no_auto_send AS "noAutoSend", expires_at AS "expiresAt", paid_at AS "paidAt", source, note, design, created_at AS "createdAt"
       FROM gift_vouchers WHERE status <> 'pending_payment' OR created_at > NOW() - INTERVAL '2 days' ORDER BY created_at DESC LIMIT 500`)).rows;
     const t: any = (await db.execute(sql`SELECT COALESCE(SUM(initial_amount) FILTER (WHERE status IN ('active','void') AND source = 'web'),0) AS sold,
       COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())),0) AS outstanding,
@@ -498,6 +614,54 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
     const rows = (await db.execute(sql`SELECT r.created_at AS "at", r.kind, r.amount, r.balance_after AS "balanceAfter", r.note, o.order_number AS "orderNumber"
       FROM gift_voucher_redemptions r LEFT JOIN customer_orders o ON o.id = r.order_id WHERE r.voucher_id = ${req.params.id} ORDER BY r.id`)).rows;
     res.json(rows);
+  });
+
+  // Printable PDF of a voucher. The voucher id is the secret (it is only in the emails and the buyer's thanks page).
+  app.get("/api/vouchers/pdf/:id", async (req, res) => {
+    try {
+      const v: any = (await db.execute(sql`SELECT * FROM gift_vouchers WHERE id = ${req.params.id} AND status = 'active'`)).rows[0];
+      if (!v) return res.status(404).send("Voucher not found");
+      const path = await import("path"), fs = await import("fs");
+      // @ts-ignore pdfkit ships no type declarations
+      const PDFDocument = (await import("pdfkit")).default as any;
+      const img = [path.join(process.cwd(), "dist/public/vouchers", `design-${designOf(v.design).key}.jpg`), path.join(process.cwd(), "client/public/vouchers", `design-${designOf(v.design).key}.jpg`)].find((p) => fs.existsSync(p));
+      const doc = new PDFDocument({ size: "A4", margin: 0, info: { Title: "1stRep Gift Voucher" } });
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="1stRep-gift-voucher-${v.code}.pdf"`);
+      doc.pipe(res);
+      const W = 595.28;
+      doc.rect(0, 0, W, 842).fill("#ffffff");
+      if (img) doc.image(img, 0, 0, { width: W });
+      const top = 250;
+      doc.roundedRect(60, top, W - 120, 250, 8).fill("#111111");
+      doc.fillColor("#bbbbbb").font("Helvetica").fontSize(11).text("1STREP GIFT VOUCHER", 60, top + 24, { width: W - 120, align: "center", characterSpacing: 4 });
+      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(64).text(`£${money(Number(v.balance) < Number(v.initial_amount) ? Number(v.balance) : Number(v.initial_amount))}`, 60, top + 56, { width: W - 120, align: "center" });
+      doc.roundedRect(W / 2 - 130, top + 150, 260, 46, 4).fill("#ffffff");
+      doc.fillColor("#111111").font("Helvetica-Bold").fontSize(24).text(v.code, W / 2 - 130, top + 162, { width: 260, align: "center", characterSpacing: 2 });
+      if (v.expires_at) doc.fillColor("#999999").font("Helvetica").fontSize(10).text(`Valid until ${dateUk(v.expires_at)}`, 60, top + 214, { width: W - 120, align: "center" });
+      let y = top + 280;
+      if (v.recipient_name) { doc.fillColor("#111111").font("Helvetica-Bold").fontSize(16).text(`For ${v.recipient_name}`, 60, y, { width: W - 120 }); y += 28; }
+      if (v.message) {
+        doc.fillColor("#333333").font("Helvetica-Oblique").fontSize(13).text(`"${v.message}"`, 60, y, { width: W - 120 }); y = doc.y + 6;
+        if (v.purchaser_name && !v.for_self && v.source === "web") { doc.font("Helvetica").fontSize(11).fillColor("#666666").text(`From ${v.purchaser_name}`, 60, y, { width: W - 120 }); y = doc.y; }
+        y += 16;
+      }
+      doc.fillColor("#111111").font("Helvetica-Bold").fontSize(12).text("How to use it", 60, y); y += 20;
+      doc.font("Helvetica").fontSize(11).fillColor("#333333").text("1. Choose your items at 1strep.com\n2. At checkout, type the code above into the Gift voucher box and press Apply\n3. If you spend less than the full amount, the rest stays on your code for next time\n\nCheck your balance any time at 1strep.com/gift-vouchers/balance", 60, y, { width: W - 120, lineGap: 3 });
+      doc.fillColor("#888888").font("Helvetica").fontSize(8).text("Can be used online at 1strep.com, in one or more orders, until the balance is used up or the voucher expires. Cannot be exchanged for cash or used to buy another voucher. Keep your code safe: anyone who has it can spend it. Questions? info@1strep.com", 60, 770, { width: W - 120, align: "center" });
+      doc.end();
+    } catch (e: any) { console.error("[Voucher] pdf error:", e); if (!res.headersSent) res.status(500).send("Could not make the PDF"); }
+  });
+
+  // Accounting: what has been sold, spent, put back and is still owed, month by month
+  app.get("/api/admin/vouchers/accounting", auth, admin, async (_req, res) => res.json(await voucherAccounting()));
+  app.get("/api/admin/vouchers/movements.csv", auth, admin, async (_req, res) => {
+    const rows = (await db.execute(sql`SELECT paid_at AS at, code, CASE WHEN source = 'web' THEN 'sold' ELSE 'issued free' END AS type, initial_amount AS amount, NULL::text AS order_number, note FROM gift_vouchers WHERE paid_at IS NOT NULL AND status IN ('active', 'void')
+      UNION ALL SELECT r.created_at, v.code, r.kind, r.amount, o.order_number, r.note FROM gift_voucher_redemptions r JOIN gift_vouchers v ON v.id = r.voucher_id LEFT JOIN customer_orders o ON o.id = r.order_id ORDER BY 1`)).rows as any[];
+    const cols = ["at", "code", "type", "amount", "order_number", "note"];
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="gift-voucher-movements-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send([cols.join(","), ...rows.map((r) => cols.map((c) => csvCell(r[c] instanceof Date ? r[c].toISOString() : r[c])).join(","))].join("\n"));
   });
 
   const who = async (req: any) => { const u: any = (await db.execute(sql`SELECT first_name, last_name, username FROM users WHERE id = ${req.user.id}`)).rows[0]; return `${u?.first_name || ""} ${u?.last_name || ""}`.trim() || u?.username || "admin"; };
@@ -536,6 +700,7 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
       const row: any = (await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, recipient_name, recipient_email, message, paid_at, expires_at, source, note, design)
         VALUES (${code}, ${amount}, ${amount}, 'active', '1stRep', ${String(b.recipientName || "").trim().slice(0, 80) || null}, ${email}, ${String(b.message || "").trim().slice(0, 400) || null}, NOW(),
         NOW() + (${VOUCHER_EXPIRY_MONTHS} || ' months')::interval, 'admin', ${String(b.note || "").trim().slice(0, 200) || "Issued by admin"}, ${designOf(b.design).key}) RETURNING id`)).rows[0];
+      if (b.sendEmail === false) await db.execute(sql`UPDATE gift_vouchers SET no_auto_send = TRUE WHERE id = ${row.id}`);
       const sent = b.sendEmail === false ? false : await sendRecipient(row.id);
       res.json({ success: true, id: row.id, code, emailed: sent });
     } catch (e: any) { console.error("[Voucher] issue error:", e); res.status(500).json({ error: "Could not issue the voucher" }); }
