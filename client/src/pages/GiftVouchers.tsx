@@ -77,12 +77,12 @@ export default function GiftVouchers() {
         <div className="space-y-8">
           <div>
             <h2 className="text-xl font-bold mb-3">1. Choose a design</h2>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {DESIGNS.map((d) => (
                 <button key={d.key} type="button" onClick={() => setDesign(d.key)} aria-pressed={design === d.key}
                   className={`rounded-md overflow-hidden border-2 text-xs font-medium bg-white text-gray-900 ${design === d.key ? "border-black" : "border-gray-200 hover:border-gray-400"}`} data-testid={`voucher-design-${d.key}`}>
                   <img src={`/vouchers/design-${d.key}.jpg`} alt="" className="w-full h-auto aspect-[1200/420] object-cover" loading="lazy" />
-                  <span className="block py-1 px-0.5 truncate">{d.label}</span>
+                  <span className="block py-1 px-0.5 text-[11px] sm:text-xs leading-tight">{d.label}</span>
                 </button>
               ))}
             </div>
