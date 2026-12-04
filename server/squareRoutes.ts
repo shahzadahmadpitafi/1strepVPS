@@ -17,6 +17,34 @@ const squareClient = new SquareClient({
   environment: SquareEnvironment.Production,
 });
 
+export type SquarePayCheck = { state: 'ok' | 'unpaid' | 'missing' | 'error'; amount?: number; status?: string };
+
+/**
+ * Asks Square whether this payment (or order) id really was paid, and for how much, in pounds.
+ * 'error' means Square could not be asked right now (network etc.): callers must NOT treat that as "unpaid".
+ */
+export async function checkSquarePayment(id: string): Promise<SquarePayCheck> {
+  const notFound = (e: any) => e?.statusCode === 404 || e?.errors?.[0]?.code === 'NOT_FOUND';
+  try {
+    const r: any = await squareClient.payments.get({ paymentId: id });
+    const p = r?.payment;
+    if (!p) return { state: 'missing' };
+    const amount = Number(p.totalMoney?.amount ?? p.amountMoney?.amount ?? 0) / 100;
+    return ['COMPLETED', 'APPROVED'].includes(p.status) ? { state: 'ok', amount, status: p.status } : { state: 'unpaid', amount, status: p.status };
+  } catch (e: any) {
+    if (!notFound(e)) return { state: 'error' };
+  }
+  try {
+    // some flows store the Square ORDER id instead of the payment id
+    const o: any = (await squareClient.orders.get({ orderId: id })).order;
+    if (!o) return { state: 'missing' };
+    const paid = o.state === 'COMPLETED' || (o.tenders || []).some((t: any) => t.cardDetails?.status === 'CAPTURED');
+    return { state: paid ? 'ok' : 'unpaid', amount: Number(o.totalMoney?.amount ?? 0) / 100, status: o.state };
+  } catch (e2: any) {
+    return notFound(e2) ? { state: 'missing' } : { state: 'error' };
+  }
+}
+
 // ─── Bring Your Own Square (BYOS) helpers ─────────────────────────────────────
 function encryptOwnSquareToken(plaintext: string): string {
   const masterKey = crypto.scryptSync(process.env.SECRET_KEY || 'fallback-square-enc-key', 'byos-square-salt-v1', 32);
@@ -528,6 +556,58 @@ export function registerSquareRoutes(app: Express) {
         }
       }
       
+      // ── Underpayment guard ────────────────────────────────────────────────
+      // The browser sends the line items and the discount, so they cannot be trusted on their own. Work out the LOWEST
+      // total this basket could legitimately cost (real prices, sale prices, the biggest discount the code could give,
+      // shipping ignored) and refuse to create a payment link for less. Deliberately lenient: it only blocks clear
+      // underpayment, and if anything goes wrong while checking it lets the payment through (the order is checked again
+      // after payment in create-confirmed).
+      try {
+        const cartForCheck: any[] = Array.isArray(req.body.cartItems) ? req.body.cartItems : [];
+        if (cartForCheck.length > 0) {
+          let serverSubtotal = 0;
+          for (const it of cartForCheck) {
+            const qty = Math.max(1, parseInt(it.quantity) || 1);
+            const row: any = (await db.execute(sql`SELECT p.retail_price, p.sale_price, v.sale_price AS vsale FROM products p
+              LEFT JOIN product_variants v ON v.product_id = p.id AND v.size IS NOT DISTINCT FROM ${it.size ?? null} AND v.color IS NOT DISTINCT FROM ${it.color ?? null}
+              WHERE p.id = ${it.productId} LIMIT 1`)).rows[0];
+            if (!row) { serverSubtotal = -1; break; } // unknown product: leave it to create-confirmed
+            const retail = parseFloat(row.retail_price);
+            let unit = retail;
+            if (!(it.storefrontSlug || it.resellerId)) {
+              const vs = row.vsale ? parseFloat(row.vsale) : NaN, ps = row.sale_price ? parseFloat(row.sale_price) : NaN;
+              if (!isNaN(vs) && vs > 0 && vs < retail) unit = vs; else if (!isNaN(ps) && ps > 0 && ps < retail) unit = ps;
+            }
+            serverSubtotal += unit * qty;
+          }
+          if (serverSubtotal > 0) {
+            let maxDiscount = 0;
+            const cp = req.body.coupon;
+            if (cp?.code) {
+              const { isVoucherCode, priceVoucher } = await import('./giftVouchers');
+              if (typeof cp.id === 'string' && cp.id.startsWith('voucher:') && isVoucherCode(String(cp.code))) {
+                const pv = await priceVoucher(String(cp.code), serverSubtotal);
+                if (!('error' in pv)) maxDiscount = pv.amount;
+              } else if (cp.id) {
+                const c: any = (await db.execute(sql`SELECT type, value FROM coupons WHERE id = ${cp.id} AND is_active LIMIT 1`)).rows[0];
+                if (c?.type === 'percentage') maxDiscount = serverSubtotal * (parseFloat(c.value) / 100);
+                else if (c?.type === 'fixed_amount') maxDiscount = Math.min(parseFloat(c.value), serverSubtotal);
+              }
+            }
+            const lowestFair = Math.max(0, serverSubtotal - maxDiscount);
+            const chargedPounds = orderLineItems.reduce((n: number, i: any) => n + Number(i.basePriceMoney.amount) * Number(i.quantity), 0) / 100;
+            const shippingLine = orderLineItems.filter((i: any) => i.name === 'Shipping').reduce((n: number, i: any) => n + Number(i.basePriceMoney.amount) * Number(i.quantity), 0) / 100;
+            const chargedForGoods = chargedPounds - shippingLine;
+            if (chargedForGoods + 0.5 < lowestFair) {
+              console.error(`🚫 create-checkout refused: browser would charge £${chargedForGoods.toFixed(2)} for goods, lowest fair total is £${lowestFair.toFixed(2)} (subtotal £${serverSubtotal.toFixed(2)}, max discount £${maxDiscount.toFixed(2)})`);
+              return res.status(400).json({ success: false, error: 'Your basket total has changed. Please refresh the page and try again.' });
+            }
+          }
+        }
+      } catch (guardErr: any) {
+        console.warn('Underpayment guard could not run (letting the payment through):', guardErr?.message || guardErr);
+      }
+
       // Build order object
       const orderObject: any = {
         locationId,

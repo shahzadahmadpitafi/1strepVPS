@@ -7195,6 +7195,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "This voucher does not cover the whole order. Please pay the remaining balance by card." });
       }
 
+      // ── Did Square really take this money? ───────────────────────────────
+      // The payment id comes from the browser, so ask Square. The customer may genuinely have paid and Square may simply be
+      // unreachable, so only a clear "not paid / not found / paid too little" answer holds the order back: it is still saved
+      // (nothing is lost) but as unpaid/pending with a loud note, and no confirmation goes to the customer until staff look.
+      let paymentFlag: string | null = null;
+      if (paymentMethod !== "voucher" && paymentMethod !== "paypal" && (paymentMethod === "square" || squarePaymentId)) {
+        try {
+          const { checkSquarePayment } = await import("./squareRoutes");
+          const chk = await checkSquarePayment(String(effectivePaymentId));
+          if (chk.state === "ok") {
+            if ((chk.amount ?? 0) + 0.02 < finalTotal) paymentFlag = `UNDERPAID: Square shows £${(chk.amount ?? 0).toFixed(2)} paid but the order total is £${finalTotal.toFixed(2)}`;
+          } else if (chk.state === "unpaid") {
+            paymentFlag = `PAYMENT NOT COMPLETED in Square (status ${chk.status || "unknown"})`;
+          } else if (chk.state === "missing") {
+            paymentFlag = "PAYMENT NOT FOUND in Square";
+          } else {
+            console.warn("create-confirmed: could not ask Square about", effectivePaymentId, "- letting the order through");
+          }
+        } catch (chkErr) { console.warn("create-confirmed: payment check failed, letting the order through:", chkErr); }
+        if (paymentFlag) console.error("🚨 create-confirmed payment check:", paymentFlag, "| payment id:", effectivePaymentId, "| email:", email);
+      }
+
       // Generate order number
       const orderNumber = `1ST-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
@@ -7215,9 +7237,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         discountAmount: couponDiscount.toFixed(2),
         totalAmount: finalTotal.toFixed(2),
         paymentMethod: paymentMethod || 'card',
-        isPaid: true,
-        paidAt: new Date(),
-        status: 'processing',
+        isPaid: !paymentFlag,
+        paidAt: paymentFlag ? null : new Date(),
+        status: paymentFlag ? 'pending' : 'processing',
         couponId: isVoucherCoupon ? null : (coupon?.id || null),
         couponCode: coupon?.code || null,
         termsAcceptedAt: termsAcceptedAt ? new Date(termsAcceptedAt) : null,
@@ -7227,6 +7249,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const warnings = validatedCartItems.filter((i: any) => i.stockWarning).map((i: any) => i.stockWarning);
           const parts: string[] = [];
           if (warnings.length > 0) parts.push(`⚠️ STOCK ISSUES — ADMIN REVIEW REQUIRED: ${warnings.join('; ')}`);
+          if (paymentFlag) parts.push(`🚨 PAYMENT CHECK FAILED — DO NOT SHIP UNTIL CHECKED: ${paymentFlag}`);
           if (voucherProblem) parts.push(`⚠️ GIFT VOUCHER PROBLEM — ADMIN REVIEW REQUIRED: ${voucherProblem}. The customer paid the reduced amount.`);
           return parts.length > 0 ? parts.join(' | ') : null;
         })(),
@@ -7321,7 +7344,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         console.log(`📧 Sending order confirmation email to ${email} for order ${order[0].orderNumber}...`);
         const shippingAddress = `${firstName} ${lastName}\n${address}\n${city}, ${postalCode}\n${customerInfo.country || 'UK'}`;
-        await sendOrderConfirmation({
+        if (!paymentFlag) await sendOrderConfirmation({
           customerName: `${firstName} ${lastName}`,
           customerEmail: email,
           customerPhone: customerPhoneValue,
@@ -7343,9 +7366,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         console.log(`🔔 Creating admin notification for order ${order[0].orderNumber}...`);
         await storage.createAdminNotification({
-          type: 'new_order',
-          title: 'New Order Received',
-          message: `Order ${order[0].orderNumber} from ${firstName} ${lastName} for £${finalTotal.toFixed(2)}`,
+          type: paymentFlag ? 'payment_failed' : 'new_order',
+          title: paymentFlag ? '🚨 Order needs a payment check' : 'New Order Received',
+          message: paymentFlag ? `Order ${order[0].orderNumber} (${firstName} ${lastName}, £${finalTotal.toFixed(2)}): ${paymentFlag}. Held as pending: please check in Square before shipping.` : `Order ${order[0].orderNumber} from ${firstName} ${lastName} for £${finalTotal.toFixed(2)}`,
           link: '/admin/orders',
           isRead: false,
         });

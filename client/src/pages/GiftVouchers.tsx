@@ -49,10 +49,10 @@ export default function GiftVouchers() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white text-gray-900">
       <HeaderClean />
       <section className="relative bg-black text-white">
-        <img src="/vouchers/hero.jpg" alt="" className="absolute inset-0 w-full h-full object-cover opacity-60" />
+        <img src="/vouchers/hero.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-top opacity-60" />
         <div className="relative max-w-6xl mx-auto px-4 py-16 md:py-24 text-center">
           <p className="tracking-[0.35em] text-xs md:text-sm text-gray-300 mb-3">THE PERFECT CHRISTMAS GIFT</p>
           <h1 className="text-5xl md:text-7xl font-bold leading-tight" data-testid="voucher-title">1stRep Gift Voucher</h1>
@@ -67,22 +67,22 @@ export default function GiftVouchers() {
             <div className="grid grid-cols-4 gap-3">
               {AMOUNTS.map((a) => (
                 <button key={a} type="button" onClick={() => { setAmount(a); setCustom(""); }}
-                  className={`py-4 rounded-md border text-lg font-bold ${!custom && amount === a ? "bg-black text-white border-black" : "bg-white hover:border-black"}`} data-testid={`voucher-amount-${a}`}>£{a}</button>
+                  className={`py-4 rounded-md border text-lg font-bold ${!custom && amount === a ? "bg-black text-white border-black" : "bg-white text-gray-900 border-gray-300 hover:border-black"}`} data-testid={`voucher-amount-${a}`}>£{a}</button>
               ))}
             </div>
             <div className="mt-3 flex items-center gap-2">
-              <Label htmlFor="custom" className="text-sm text-muted-foreground whitespace-nowrap">Or your own amount (£10 to £250)</Label>
-              <Input id="custom" inputMode="numeric" className="w-28" placeholder="e.g. 35" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} />
+              <Label htmlFor="custom" className="text-sm text-gray-600 whitespace-nowrap">Or your own amount (£10 to £250)</Label>
+              <Input id="custom" inputMode="numeric" className="w-28 bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" placeholder="e.g. 35" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} />
             </div>
           </div>
 
           <div className="space-y-3">
             <h2 className="text-xl font-bold">2. Who is it for?</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><Label>Their name</Label><Input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="First name" data-testid="voucher-recipient-name" /></div>
-              <div><Label>Their email</Label><Input type="email" value={recipientEmail} onChange={(e) => setRecipientEmail(e.target.value)} placeholder="name@email.com" data-testid="voucher-recipient-email" /></div>
+              <div><Label className="text-gray-800">Their name</Label><Input className="bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="First name" data-testid="voucher-recipient-name" /></div>
+              <div><Label className="text-gray-800">Their email</Label><Input className="bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" type="email" value={recipientEmail} onChange={(e) => setRecipientEmail(e.target.value)} placeholder="name@email.com" data-testid="voucher-recipient-email" /></div>
             </div>
-            <div><Label>Your message (optional)</Label><Textarea rows={3} maxLength={400} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Merry Christmas! Get yourself something nice." data-testid="voucher-message" /></div>
+            <div><Label className="text-gray-800">Your message (optional)</Label><Textarea className="bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" rows={3} maxLength={400} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Merry Christmas! Get yourself something nice." data-testid="voucher-message" /></div>
           </div>
 
           <div className="space-y-3">
@@ -90,17 +90,17 @@ export default function GiftVouchers() {
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm"><input type="radio" checked={!sendOn} onChange={() => setSendOn("")} />Send it straight away</label>
               <label className="flex items-center gap-2 text-sm"><input type="radio" checked={!!sendOn} onChange={() => setSendOn(christmasIso())} />Pick a date</label>
-              {sendOn && <Input type="date" className="w-44" min={todayIso()} value={sendOn} onChange={(e) => setSendOn(e.target.value)} />}
-              {sendOn && <Button type="button" variant="outline" size="sm" onClick={() => setSendOn(christmasIso())}>Christmas Day</Button>}
+              {sendOn && <Input type="date" className="w-44 bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" min={todayIso()} value={sendOn} onChange={(e) => setSendOn(e.target.value)} />}
+              {sendOn && <Button type="button" variant="outline" size="sm" className="bg-white text-gray-900 border-gray-300" onClick={() => setSendOn(christmasIso())}>Christmas Day</Button>}
             </div>
-            {sendOn && <p className="text-xs text-muted-foreground">We email it to them at 8am on that day. You get a receipt straight away.</p>}
+            {sendOn && <p className="text-xs text-gray-500">We email it to them at 8am on that day. You get a receipt straight away.</p>}
           </div>
 
           <div className="space-y-3">
             <h2 className="text-xl font-bold">4. Your details</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><Label>Your name</Label><Input value={purchaserName} onChange={(e) => setPurchaserName(e.target.value)} data-testid="voucher-purchaser-name" /></div>
-              <div><Label>Your email (for your receipt)</Label><Input type="email" value={purchaserEmail} onChange={(e) => setPurchaserEmail(e.target.value)} data-testid="voucher-purchaser-email" /></div>
+              <div><Label className="text-gray-800">Your name</Label><Input className="bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" value={purchaserName} onChange={(e) => setPurchaserName(e.target.value)} data-testid="voucher-purchaser-name" /></div>
+              <div><Label className="text-gray-800">Your email (for your receipt)</Label><Input className="bg-white text-gray-900 border-gray-300 placeholder:text-gray-400" type="email" value={purchaserEmail} onChange={(e) => setPurchaserEmail(e.target.value)} data-testid="voucher-purchaser-email" /></div>
             </div>
             <label className="flex items-start gap-2 text-sm cursor-pointer">
               <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(!!v)} className="mt-0.5" data-testid="voucher-terms" />
@@ -108,10 +108,10 @@ export default function GiftVouchers() {
             </label>
           </div>
 
-          <Button size="lg" className="w-full text-base" disabled={busy} onClick={submit} data-testid="voucher-pay">
+          <Button size="lg" className="w-full text-base bg-black text-white hover:bg-gray-800" disabled={busy} onClick={submit} data-testid="voucher-pay">
             {busy ? <><Loader2 className="h-5 w-5 animate-spin mr-2" />Taking you to secure payment...</> : <><Gift className="h-5 w-5 mr-2" />Continue to payment {amountOk ? `· £${finalAmount}` : ""}</>}
           </Button>
-          <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1"><ShieldCheck className="h-3.5 w-3.5" />Secure payment by card, Apple Pay or Google Pay</p>
+          <p className="text-xs text-center text-gray-500 flex items-center justify-center gap-1"><ShieldCheck className="h-3.5 w-3.5" />Secure payment by card, Apple Pay or Google Pay</p>
         </div>
 
         <div>
