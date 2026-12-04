@@ -209,15 +209,16 @@ const row = async (id: string): Promise<any> => (await db.execute(sql`SELECT * F
   for (let i = 0; i < 5; i++) await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, source, note, no_auto_send) VALUES (${newVoucherCode()}, 10, 10, 'active', ${TAG}, ${FR}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE)`);
   const lim1 = await startVoucherPurchase({ amount: 10, purchaserName: TAG, purchaserEmail: FR, recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com" });
   check("a sixth voucher in 24 hours from the same email is refused", !lim1.ok && lim1.status === 429, `(${lim1.error?.slice(0, 40)})`);
+  const nowD = new Date(); const JAN = `${nowD.getUTCMonth() === 0 && nowD.getUTCDate() < 14 ? nowD.getUTCFullYear() : nowD.getUTCFullYear() + 1}-01-15`; // always within the next year, in winter (UK = UTC)
   const FR2 = "limit-test2@x.invalid";
   await db.execute(sql`INSERT INTO gift_vouchers (code, initial_amount, balance, status, purchaser_name, purchaser_email, recipient_name, recipient_email, paid_at, expires_at, source, note, no_auto_send) VALUES (${newVoucherCode()}, 250, 250, 'active', ${TAG}, ${FR2}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE), (${newVoucherCode()}, 240, 240, 'active', ${TAG}, ${FR2}, 'x', ${NOMAIL}, NOW(), NOW() + INTERVAL '1 year', 'web', ${TAG}, TRUE)`);
   const lim2 = await startVoucherPurchase({ amount: 25, purchaserName: TAG, purchaserEmail: FR2, recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com" });
   check("more than £500 in 24 hours from one person is refused", !lim2.ok && lim2.status === 429);
-  const lim3 = await startVoucherPurchase({ amount: 10, purchaserName: TAG, purchaserEmail: "limit-test3@x.invalid", recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com", sendOn: "2030-01-01" , sendTime: "13:00" });
+  const lim3 = await startVoucherPurchase({ amount: 10, purchaserName: TAG, purchaserEmail: "limit-test3@x.invalid", recipientName: "Pal", recipientEmail: "pal@example.com", origin: "https://1strep.com", sendOn: JAN, sendTime: "13:00" });
   check("a normal buyer is not blocked (and the chosen send time is used)", lim3.ok, lim3.ok ? "" : `(${lim3.error})`);
   if (lim3.ok) {
     const l3 = await row(lim3.voucherId!);
-    check("the delivery time of day is saved (13:00 UK = 13:00 UTC in January)", String(new Date(l3.send_at).toISOString()).startsWith("2030-01-01T13:00"), `(${new Date(l3.send_at).toISOString()})`);
+    check("the delivery time of day is saved (13:00 UK = 13:00 UTC in January)", String(new Date(l3.send_at).toISOString()).startsWith(JAN + "T13:00"), `(${new Date(l3.send_at).toISOString()})`);
     await new SquareClient({ token: process.env.SQUARE_ACCESS_TOKEN, environment: SquareEnvironment.Production }).checkout.paymentLinks.delete({ id: lim3.paymentLinkId! }).catch(() => {});
   }
 
