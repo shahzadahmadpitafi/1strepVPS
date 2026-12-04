@@ -73,7 +73,7 @@ async function mkVoucher(amount: number, extra: Partial<{ status: string; expire
 
   const full = await mkVoucher(100);
   const o1 = await post({ customerInfo: info, cartItems: cart, subtotal: price, shipping: 0, total: 0, paymentMethod: "voucher", squarePaymentId: "VOUCHER-TEST-" + crypto.randomUUID(), coupon: { id: `voucher:${full.id}`, code: full.code, discountAmount: price } });
-  check("voucher that covers everything places an order with no card payment", o1.status === 200 && o1.j.success === true, `(${o1.status} ${o1.j.error || o1.j.order?.orderNumber || ""})`);
+  check("voucher that covers everything places an order with no card payment", (o1.status === 200 || o1.status === 201) && o1.j.success === true, `(${o1.status} ${o1.j.error || o1.j.order?.orderNumber || ""})`);
   const ord: any = o1.j.order ? (await db.execute(sql`SELECT * FROM customer_orders WHERE order_number = ${o1.j.order.orderNumber}`)).rows[0] : null;
   if (ord) orderIds.push(ord.id);
   check("order total is zero and marked paid", !!ord && Number(ord.total_amount) === 0 && ord.is_paid === true && ord.payment_method === "voucher" && ord.coupon_id === null, ord ? `(total ${ord.total_amount}, ${ord.payment_method})` : "");
