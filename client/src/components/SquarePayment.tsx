@@ -35,10 +35,12 @@ interface OrderData {
   shipping: number;
   total: number;
   coupon?: {
-    id: string;
-    code: string;
+    id?: string;
+    code?: string;
     discountAmount: number;
     shippingDiscountAmount?: number;
+    vouchers?: string[];
+    voucherDiscount?: number;
   };
   termsAcceptedAt?: string;
 }
@@ -103,7 +105,8 @@ export default function SquarePayment({
       }
 
       // Calculate total discount including both product and shipping discounts
-      const totalDiscount = (orderData.coupon?.discountAmount || 0) + (orderData.coupon?.shippingDiscountAmount || 0);
+      const hasVouchers = (orderData.coupon?.vouchers?.length || 0) > 0 || !!orderData.coupon?.id?.startsWith('voucher:');
+      const totalDiscount = (orderData.coupon?.discountAmount || 0) + (orderData.coupon?.shippingDiscountAmount || 0) + (orderData.coupon?.voucherDiscount || 0);
 
       const response = await fetch('/api/square/create-checkout', {
         method: 'POST',
@@ -115,7 +118,7 @@ export default function SquarePayment({
           lineItems,
           redirectUrl: `${window.location.origin}/checkout/complete`,
           discount: totalDiscount > 0 ? {
-            name: orderData.coupon?.id?.startsWith('voucher:') ? 'Gift voucher' : orderData.coupon?.code ? `Promo: ${orderData.coupon.code}` : 'Discount',
+            name: hasVouchers && !orderData.coupon?.code ? 'Gift voucher' : hasVouchers ? 'Promo + gift voucher' : orderData.coupon?.code ? `Promo: ${orderData.coupon.code}` : 'Discount',
             amount: totalDiscount,
           } : undefined,
           // ── Ghost-payment prevention ───────────────────────────────────────

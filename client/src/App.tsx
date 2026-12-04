@@ -44,6 +44,7 @@ import Checkout from "@/pages/Checkout";
 import CheckoutComplete from "@/pages/CheckoutComplete";
 import GiftVouchers from "@/pages/GiftVouchers";
 import GiftVoucherThanks from "@/pages/GiftVoucherThanks";
+import GiftVoucherBalance from "@/pages/GiftVoucherBalance";
 import PaymentConfirmed from "@/pages/PaymentConfirmed";
 import CustomerLogin from "@/pages/CustomerLogin";
 import CustomerProfile from "@/pages/CustomerProfile";
@@ -176,7 +177,9 @@ function Router() {
       <Route path="/wishlist" component={Wishlist}/>
       <Route path="/checkout" component={Checkout}/>
       <Route path="/checkout/complete" component={CheckoutComplete}/>
+      <Route path="/gift-vouchers/thanks/:id" component={GiftVoucherThanks}/>
       <Route path="/gift-vouchers/thanks" component={GiftVoucherThanks}/>
+      <Route path="/gift-vouchers/balance" component={GiftVoucherBalance}/>
       <Route path="/gift-vouchers" component={GiftVouchers}/>
       <Route path="/payment-confirmed" component={PaymentConfirmed}/>
       <Route path="/collections/men" component={ShopCleanMinimal}/>

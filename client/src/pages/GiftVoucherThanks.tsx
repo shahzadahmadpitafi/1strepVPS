@@ -3,10 +3,11 @@ import HeaderClean from "@/components/HeaderClean";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, Loader2 } from "lucide-react";
 
-interface Status { state: "active" | "pending" | "missing" | "void"; amount?: number; recipientName?: string; sendAt?: string | null; sent?: boolean }
+interface Status { state: "active" | "pending" | "missing" | "void"; amount?: number; recipientName?: string; sendAt?: string | null; sent?: boolean; forSelf?: boolean }
 
 export default function GiftVoucherThanks() {
-  const id = new URLSearchParams(window.location.search).get("v") || "";
+  // the voucher id is in the path (/gift-vouchers/thanks/<id>); older links used ?v=<id>
+  const id = decodeURIComponent(window.location.pathname.replace(/\/+$/, "").split("/").pop() || "").replace(/^thanks$/, "") || new URLSearchParams(window.location.search).get("v") || "";
   const [s, setS] = useState<Status | null>(null);
   const [tries, setTries] = useState(0);
 
@@ -36,9 +37,12 @@ export default function GiftVoucherThanks() {
           <div className="bg-white text-gray-900 rounded-lg p-10 shadow-sm" data-testid="voucher-thanks">
             <CheckCircle className="h-14 w-14 mx-auto text-green-600" />
             <h1 className="text-3xl font-bold mt-4">Thank you!</h1>
-            <p className="text-gray-700 mt-3">Your £{s.amount?.toFixed(2)} gift voucher is paid for. {later ? <>We will email it to {s.recipientName || "them"} on the date you chose.</> : <>We have emailed it to {s.recipientName || "them"}.</>}</p>
-            <p className="text-gray-500 text-sm mt-3">A receipt is on its way to your email.</p>
-            <Button className="mt-6 bg-black text-white hover:bg-gray-800" onClick={() => (window.location.href = "/shop-clean")}>Keep shopping</Button>
+            <p className="text-gray-700 mt-3">Your £{s.amount?.toFixed(2)} gift voucher is paid for. {s.forSelf ? (later ? <>We will email it to you on the date you chose.</> : <>We have emailed it to you.</>) : later ? <>We will email it to {s.recipientName || "them"} on the date you chose.</> : <>We have emailed it to {s.recipientName || "them"}.</>}</p>
+            <p className="text-gray-500 text-sm mt-3">{s.forSelf ? "Check your inbox (and junk folder) for the email with your code." : "A receipt is on its way to your email."}</p>
+            <div className="mt-6 flex flex-wrap gap-3 justify-center">
+              <Button className="bg-black text-white hover:bg-gray-800" onClick={() => (window.location.href = "/shop-clean")}>Keep shopping</Button>
+              <Button variant="outline" className="bg-white text-gray-900 border-gray-300" onClick={() => (window.location.href = "/gift-vouchers")}>Buy another</Button>
+            </div>
           </div>
         ) : s.state === "pending" ? (
           <div className="bg-white text-gray-900 rounded-lg p-10 shadow-sm"><h1 className="text-2xl font-bold">We are still confirming your payment</h1><p className="text-gray-700 mt-3">If you completed the payment, your voucher will be emailed automatically within a few minutes. If you don't receive it, email info@1strep.com and we'll sort it out.</p></div>

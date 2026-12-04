@@ -17,6 +17,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { convertToDirectUrl } from "@/lib/imageUtils";
 import SquarePayment from "@/components/SquarePayment";
+import GiftVoucherBox, { looksLikeVoucher } from "@/components/GiftVoucherBox";
 
 declare global {
   namespace JSX {
@@ -89,6 +90,8 @@ export default function Checkout() {
   
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
+  // Gift vouchers (several can be used together, after any discount code)
+  const [vouchers, setVouchers] = useState<{ code: string; balance: number }[]>([]);
   
   // Referral code state
   const [referralCode, setReferralCode] = useState("");
@@ -306,6 +309,14 @@ export default function Checkout() {
       });
       return;
     }
+    // A gift voucher typed into the discount box goes to the gift-voucher list instead
+    if (looksLikeVoucher(couponCode)) {
+      addVoucher(couponCode).then((err) => {
+        if (err) toast({ title: "Gift voucher", description: err, variant: "destructive" });
+        else { setCouponCode(""); toast({ title: "Gift voucher applied", description: "Your gift voucher has been added to this order." }); }
+      });
+      return;
+    }
     validateCouponMutation.mutate(couponCode);
   };
 
@@ -397,11 +408,41 @@ export default function Checkout() {
   const totalDiscountAmount = discountAmount + referralDiscountAmount;
   const shippingDiscountAmount = appliedCoupon?.shippingDiscountAmount || 0;
   const discountedShipping = Math.max(0, shipping - shippingDiscountAmount);
-  const finalTotal = Math.max(0, subtotal - totalDiscountAmount + discountedShipping);
-  // A gift voucher typed into the discount box: paid by card for any remainder, never by PayPal, and if it covers the lot no payment is needed
-  const isVoucherApplied = !!appliedCoupon?.valid && String(appliedCoupon?.coupon?.id || "").startsWith("voucher:");
-  const voucherCoversAll = isVoucherApplied && finalTotal <= 0.004;
+  // Gift vouchers come off what is left of the goods after discount codes, in the order they were added (the server works it out again)
+  const voucherLines = useMemo(() => {
+    let left = Math.max(0, subtotal - totalDiscountAmount);
+    return vouchers.map((v) => {
+      const amount = Math.round(Math.min(v.balance, left) * 100) / 100;
+      left = Math.round((left - amount) * 100) / 100;
+      return { ...v, amount };
+    });
+  }, [vouchers, subtotal, totalDiscountAmount]);
+  const voucherDiscount = voucherLines.reduce((n, v) => n + v.amount, 0);
+  const finalTotal = Math.max(0, subtotal - totalDiscountAmount - voucherDiscount + discountedShipping);
+  // With a gift voucher the rest is paid by card (never PayPal); if the vouchers cover the lot no payment is needed
+  const isVoucherApplied = vouchers.length > 0;
+  const voucherCoversAll = isVoucherApplied && voucherDiscount > 0 && finalTotal <= 0.004;
   useEffect(() => { if (isVoucherApplied && selectedPaymentMethod !== 'square') setSelectedPaymentMethod('square'); }, [isVoucherApplied, selectedPaymentMethod]);
+
+  /** Checks a voucher code with the server and adds it. Returns an error message, or null when added. */
+  const addVoucher = async (raw: string): Promise<string | null> => {
+    try {
+      const remaining = Math.max(0, Math.round((subtotal - totalDiscountAmount - voucherDiscount) * 100) / 100);
+      if (remaining <= 0) return "There is nothing left to pay on the items in your basket.";
+      const res = await fetch("/api/vouchers/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: raw, remaining }) });
+      const j = await res.json().catch(() => ({}));
+      if (!j.valid) return j.error || "That voucher could not be used.";
+      if (vouchers.some((v) => v.code === j.code)) return "That voucher is already on this order.";
+      setVouchers((prev) => [...prev, { code: j.code, balance: Number(j.balance) }]);
+      return null;
+    } catch { return "Could not check that code. Please try again."; }
+  };
+  const removeVoucher = (code: string) => setVouchers((prev) => prev.filter((v) => v.code !== code));
+  // What the server needs to know about discounts: the discount code (if any) and the voucher codes (it prices them itself)
+  const couponPayload = (appliedCoupon || vouchers.length > 0) ? {
+    ...(appliedCoupon ? { id: appliedCoupon.coupon?.id, code: couponCode, discountAmount, shippingDiscountAmount } : { discountAmount: 0 }),
+    ...(vouchers.length > 0 ? { vouchers: vouchers.map((v) => v.code), voucherDiscount } : {}),
+  } : undefined;
 
   // Terms acceptance timestamp (auto-accepted at checkout)
   const termsAcceptedAt = new Date();
@@ -669,12 +710,7 @@ export default function Checkout() {
         total: finalTotal,
         paymentMethod: method,
         squarePaymentId: paymentId,
-        coupon: appliedCoupon ? {
-          id: appliedCoupon.coupon?.id,
-          code: couponCode,
-          discountAmount,
-          shippingDiscountAmount
-        } : undefined,
+        coupon: couponPayload,
         termsAcceptedAt: termsAcceptedAt?.toISOString(),
       };
 
@@ -1222,6 +1258,8 @@ export default function Checkout() {
                     )}
                   </div>
 
+                  <GiftVoucherBox compact idSuffix="-mobile" vouchers={voucherLines} onAdd={addVoucher} onRemove={removeVoucher} />
+
                   {/* Referral Code - Mobile */}
                   <div className="space-y-2">
                     <Label className="flex items-center gap-2 text-sm">
@@ -1468,12 +1506,7 @@ export default function Checkout() {
                             subtotal,
                             shipping: discountedShipping,
                             total: finalTotal,
-                            coupon: appliedCoupon ? {
-                              id: appliedCoupon.coupon?.id,
-                              code: couponCode,
-                              discountAmount,
-                              shippingDiscountAmount
-                            } : undefined,
+                            coupon: couponPayload,
                             termsAcceptedAt: termsAcceptedAt?.toISOString(),
                           }}
                           onPaymentSuccess={(paymentId) => {
@@ -1662,6 +1695,10 @@ export default function Checkout() {
                     )}
                   </div>
 
+                  <div className="hidden md:block">
+                    <GiftVoucherBox vouchers={voucherLines} onAdd={addVoucher} onRemove={removeVoucher} />
+                  </div>
+
                   {/* Referral Code - Desktop only (mobile has its own section above) */}
                   <div className="hidden md:block space-y-2">
                     <Label className="flex items-center gap-2 text-sm md:text-base">
@@ -1724,6 +1761,12 @@ export default function Checkout() {
                         <span data-testid="text-discount">-£{discountAmount.toFixed(2)}</span>
                       </div>
                     )}
+                    {voucherDiscount > 0 && (
+                      <div className="flex justify-between text-sm text-green-600 dark:text-green-400">
+                        <span>Gift voucher</span>
+                        <span data-testid="text-voucher-discount">-£{voucherDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
                     {referralDiscountAmount > 0 && (
                       <div className="flex justify-between text-sm text-blue-600 dark:text-blue-400">
                         <span>Referral Discount</span>
@@ -1744,7 +1787,7 @@ export default function Checkout() {
                     <Separator />
                     <div className="flex justify-between font-semibold">
                       <span>Total <span className="text-xs font-normal text-muted-foreground">(inc. VAT)</span></span>
-                      <span data-testid="order-total">£{(deliveryMethod === 'collection' ? subtotal - discountAmount : finalTotal).toFixed(2)}</span>
+                      <span data-testid="order-total">£{(deliveryMethod === 'collection' ? Math.max(0, subtotal - discountAmount - voucherDiscount) : finalTotal).toFixed(2)}</span>
                     </div>
                   </div>
                   

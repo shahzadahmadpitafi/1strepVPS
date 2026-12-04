@@ -7163,36 +7163,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const serverCalculatedShipping = (checkoutFreeShippingEnabled && serverCalculatedSubtotal >= checkoutFreeShippingThreshold) ? 0 : checkoutStandardShippingCost;
       let couponDiscount = 0;
       let shippingDiscount = 0;
-      let voucherUsed: { id: string; code: string; amount: number } | null = null;
+      let voucherLines: { id: string; code: string; amount: number }[] = [];
+      let voucherDiscount = 0;
       let voucherProblem: string | null = null;
+      // Old checkouts put a gift voucher in the discount-code box (coupon.id "voucher:<id>"); new ones send coupon.vouchers
       const isVoucherCoupon = typeof coupon?.id === "string" && coupon.id.startsWith("voucher:");
+      const realCouponId: string | null = coupon?.id && !isVoucherCoupon ? String(coupon.id) : null;
+      const voucherCodes: string[] = [...(Array.isArray(coupon?.vouchers) ? coupon.vouchers.map((c: any) => String(c)) : []), ...(isVoucherCoupon ? [String(coupon.code || "")] : [])].slice(0, 5);
 
-      if (isVoucherCoupon) {
-        // Gift voucher: the server decides how much it covers (never the browser)
-        const { priceVoucher } = await import("./giftVouchers");
-        const pv = await priceVoucher(String(coupon.code || ""), serverCalculatedSubtotal);
-        if ("error" in pv) {
-          voucherProblem = pv.error;
-          couponDiscount = Math.min(Number(coupon.discountAmount) || 0, serverCalculatedSubtotal); // customer was promised this and has paid on that basis
-          console.error("⚠️ create-confirmed: voucher no longer valid at order time:", pv.error);
-        } else {
-          couponDiscount = pv.amount;
-          voucherUsed = { id: pv.id, code: pv.code, amount: pv.amount };
-        }
-      } else if (coupon?.id) {
-        const validCoupon = await storage.getCoupon(coupon.id);
+      if (realCouponId) {
+        const validCoupon = await storage.getCoupon(realCouponId);
         if (validCoupon && validCoupon.isActive) {
           couponDiscount = coupon.discountAmount || 0;
           shippingDiscount = coupon.shippingDiscountAmount || 0;
         }
       }
 
-      const finalShipping = Math.max(0, serverCalculatedShipping - shippingDiscount);
-      const finalTotal = Math.max(0, serverCalculatedSubtotal - couponDiscount + finalShipping);
+      if (voucherCodes.length > 0) {
+        // Gift vouchers: the server decides how much each one covers (never the browser), after any discount code
+        const { priceVouchers } = await import("./giftVouchers");
+        const goodsAfterCoupon = Math.max(0, serverCalculatedSubtotal - couponDiscount);
+        const pv = await priceVouchers(voucherCodes, goodsAfterCoupon);
+        voucherLines = pv.lines.map((l) => ({ id: l.id, code: l.code, amount: l.amount }));
+        voucherDiscount = pv.total;
+        if (pv.problems.length > 0) {
+          voucherProblem = pv.problems.map((p) => `${p.code}: ${p.error}`).join("; ");
+          // the customer was promised this much off and has paid on that basis
+          const promised = isVoucherCoupon ? Number(coupon.discountAmount) || 0 : Number(coupon?.voucherDiscount) || 0;
+          voucherDiscount = Math.min(Math.max(voucherDiscount, promised), goodsAfterCoupon);
+          console.error("⚠️ create-confirmed: voucher problem at order time:", voucherProblem);
+        }
+      }
 
-      // "voucher" = no card payment at all, so it is only allowed when the voucher really covers everything
-      if (paymentMethod === "voucher" && (!voucherUsed || finalTotal > 0.004)) {
-        return res.status(400).json({ error: "This voucher does not cover the whole order. Please pay the remaining balance by card." });
+      const finalShipping = Math.max(0, serverCalculatedShipping - shippingDiscount);
+      const finalTotal = Math.max(0, serverCalculatedSubtotal - couponDiscount - voucherDiscount + finalShipping);
+
+      // "voucher" = no card payment at all, so it is only allowed when the vouchers really cover everything
+      if (paymentMethod === "voucher" && (voucherLines.length === 0 || voucherProblem || finalTotal > 0.004)) {
+        return res.status(400).json({ error: "Your gift vouchers do not cover the whole order. Please pay the remaining balance by card." });
       }
 
       // ── Did Square really take this money? ───────────────────────────────
@@ -7234,14 +7242,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shippingCountry: customerInfo.country || 'UK',
         subtotal: serverCalculatedSubtotal.toFixed(2),
         shippingCost: finalShipping.toFixed(2),
-        discountAmount: couponDiscount.toFixed(2),
+        discountAmount: (couponDiscount + voucherDiscount).toFixed(2),
         totalAmount: finalTotal.toFixed(2),
         paymentMethod: paymentMethod || 'card',
         isPaid: !paymentFlag,
         paidAt: paymentFlag ? null : new Date(),
         status: paymentFlag ? 'pending' : 'processing',
-        couponId: isVoucherCoupon ? null : (coupon?.id || null),
-        couponCode: coupon?.code || null,
+        couponId: realCouponId,
+        couponCode: (realCouponId ? coupon?.code : null) || voucherLines[0]?.code || coupon?.code || null,
         termsAcceptedAt: termsAcceptedAt ? new Date(termsAcceptedAt) : null,
         channel: "website",
         paymentIntentId: effectivePaymentId || null,
@@ -7250,6 +7258,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const parts: string[] = [];
           if (warnings.length > 0) parts.push(`⚠️ STOCK ISSUES — ADMIN REVIEW REQUIRED: ${warnings.join('; ')}`);
           if (paymentFlag) parts.push(`🚨 PAYMENT CHECK FAILED — DO NOT SHIP UNTIL CHECKED: ${paymentFlag}`);
+          if (voucherLines.length > 0) parts.push(`🎁 Paid in part with gift voucher: ${voucherLines.map((l) => `${l.code} £${l.amount.toFixed(2)}`).join(", ")}`);
           if (voucherProblem) parts.push(`⚠️ GIFT VOUCHER PROBLEM — ADMIN REVIEW REQUIRED: ${voucherProblem}. The customer paid the reduced amount.`);
           return parts.length > 0 ? parts.join(' | ') : null;
         })(),
@@ -7258,19 +7267,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderId = order[0].id;
 
       // Take the voucher money off the code now that the order exists (atomic, so one balance can never be spent twice)
-      if (voucherUsed) {
+      for (const vl of voucherLines) {
         try {
-          const { redeemVoucher } = await import("./giftVouchers");
-          const left = await redeemVoucher(voucherUsed.id, voucherUsed.amount, orderId);
+          const { redeemVoucher, notifyAfterRedemption } = await import("./giftVouchers");
+          const left = await redeemVoucher(vl.id, vl.amount, orderId);
           if (left === null) {
-            await db.update(customerOrders).set({ notes: sql`COALESCE(${customerOrders.notes} || ' | ', '') || ${"⚠️ GIFT VOUCHER " + voucherUsed.code + " COULD NOT BE CHARGED (balance changed at the same moment) — ADMIN REVIEW REQUIRED"}` }).where(eq(customerOrders.id, orderId));
-            await storage.createAdminNotification({ type: 'system', title: 'Gift voucher problem', message: `Order ${order[0].orderNumber}: voucher ${voucherUsed.code} could not be charged £${voucherUsed.amount.toFixed(2)}. Please check.`, link: '/admin/orders', isRead: false });
+            await db.update(customerOrders).set({ notes: sql`COALESCE(${customerOrders.notes} || ' | ', '') || ${"⚠️ GIFT VOUCHER " + vl.code + " COULD NOT BE CHARGED (balance changed at the same moment) — ADMIN REVIEW REQUIRED"}` }).where(eq(customerOrders.id, orderId));
+            await storage.createAdminNotification({ type: 'system', title: 'Gift voucher problem', message: `Order ${order[0].orderNumber}: voucher ${vl.code} could not be charged £${vl.amount.toFixed(2)}. Please check.`, link: '/admin/orders', isRead: false });
+          } else {
+            notifyAfterRedemption(vl.id, vl.amount, email.trim()).catch(() => {});
           }
         } catch (voucherErr) { console.error("Voucher redemption failed:", voucherErr); }
-      } else if (coupon?.id && !isVoucherCoupon) {
+      }
+      if (realCouponId) {
         // Record that the discount code was used (card orders never did, so usage limits were not being counted)
         try {
-          const usedCoupon = await storage.getCoupon(coupon.id);
+          const usedCoupon = await storage.getCoupon(realCouponId);
           if (usedCoupon) {
             await storage.redeemCoupon({ couponId: usedCoupon.id, orderId, userId, customerEmail: email.trim(), discountAmount: couponDiscount.toString(), shippingDiscountAmount: shippingDiscount.toString() } as any);
           }
