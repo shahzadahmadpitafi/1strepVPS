@@ -7116,7 +7116,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.error(`⚠️ create-confirmed: ${stockWarning}. Payment already taken.`);
         }
 
-        const unitPrice = parseFloat(product.retailPrice);
+        // The customer has already paid at Square. A sale price (variant first, then product) counts for plain website orders
+        // only (not reseller storefront orders), exactly like the cart: recording retail here made sale orders show a higher
+        // total than the customer paid, in the order, the emails and the reports. A sale price at or above retail is ignored.
+        const retailNow = parseFloat(product.retailPrice);
+        let unitPrice = retailNow;
+        if (!(item.storefrontSlug || item.resellerId)) {
+          const vSale = variant?.salePrice ? parseFloat(variant.salePrice) : NaN;
+          const pSale = product.salePrice ? parseFloat(product.salePrice) : NaN;
+          if (!isNaN(vSale) && vSale > 0 && vSale < retailNow) unitPrice = vSale;
+          else if (!isNaN(pSale) && pSale > 0 && pSale < retailNow) unitPrice = pSale;
+        }
         const itemTotal = unitPrice * quantity;
         serverCalculatedSubtotal += itemTotal;
 
