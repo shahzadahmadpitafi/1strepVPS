@@ -127,6 +127,7 @@ export default function HeaderClean() {
     { label: "ACTIVE RANGE", href: "/training", hasMegaMenu: true, menuKey: "training" },
     { label: "1R COLLECTION", href: "/1r-collection" },
     { label: "COMPETITIONS", href: "/competitions" },
+    { label: "GIFT VOUCHERS", href: "/gift-vouchers" },
     { label: "STORE LOCATOR", href: "/store-locator" },
     { label: "RESELLERS", href: "/reseller/login" },
     { label: "INFLUENCER PROGRAMME", href: "/athletes" },

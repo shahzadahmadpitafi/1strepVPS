@@ -386,6 +386,9 @@ app.use((req, res, next) => {
 
     // Website sale campaigns (Black Friday etc.): switch sale prices on and off on schedule (see saleCampaign.ts)
     try {
+      const { ensureVoucherTables, startVoucherScheduler } = await import("./giftVouchers");
+      await ensureVoucherTables();
+      startVoucherScheduler();
       const { ensureKlaviyoTables } = await import("./klaviyo");
       await ensureKlaviyoTables();
       const { resumeInterruptedCampaigns } = await import("./campaignSender");

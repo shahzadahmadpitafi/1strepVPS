@@ -95,6 +95,8 @@ import { format, formatDistanceToNow } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import KlaviyoCampaigns from "@/components/admin/KlaviyoCampaigns";
+import AdminGiftVouchers from "@/components/admin/AdminGiftVouchers";
+import { Gift as GiftTabIcon } from "lucide-react";
 
 type EmailCampaign = {
   id: string;
@@ -1347,7 +1349,7 @@ export default function AdminMarketing() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-5 md:grid-cols-9 gap-1">
+          <TabsList className="grid w-full grid-cols-5 md:grid-cols-10 gap-1">
             <TabsTrigger value="overview" className="flex items-center gap-2" data-testid="tab-overview">
               <TrendingUp className="h-4 w-4" />
               <span className="hidden md:inline">Overview</span>
@@ -1384,7 +1386,15 @@ export default function AdminMarketing() {
               <AtSign className="h-4 w-4" />
               <span className="hidden md:inline">Outreach</span>
             </TabsTrigger>
+            <TabsTrigger value="vouchers" className="flex items-center gap-2" data-testid="tab-vouchers">
+              <GiftTabIcon className="h-4 w-4" />
+              <span className="hidden md:inline">Gift vouchers</span>
+            </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="vouchers" className="space-y-4">
+            <AdminGiftVouchers />
+          </TabsContent>
 
           {/* Comprehensive Overview Tab */}
           <TabsContent value="overview" className="space-y-6">

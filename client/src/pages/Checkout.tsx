@@ -398,6 +398,10 @@ export default function Checkout() {
   const shippingDiscountAmount = appliedCoupon?.shippingDiscountAmount || 0;
   const discountedShipping = Math.max(0, shipping - shippingDiscountAmount);
   const finalTotal = Math.max(0, subtotal - totalDiscountAmount + discountedShipping);
+  // A gift voucher typed into the discount box: paid by card for any remainder, never by PayPal, and if it covers the lot no payment is needed
+  const isVoucherApplied = !!appliedCoupon?.valid && String(appliedCoupon?.coupon?.id || "").startsWith("voucher:");
+  const voucherCoversAll = isVoucherApplied && finalTotal <= 0.004;
+  useEffect(() => { if (isVoucherApplied && selectedPaymentMethod !== 'square') setSelectedPaymentMethod('square'); }, [isVoucherApplied, selectedPaymentMethod]);
 
   // Terms acceptance timestamp (auto-accepted at checkout)
   const termsAcceptedAt = new Date();
@@ -617,7 +621,7 @@ export default function Checkout() {
   }, [selectedPaymentMethod, termsAccepted, cartItems.length, finalTotal, customerInfo, isFormValid]);
 
   // Handle successful Square payment
-  const handleSquarePaymentSuccess = async (paymentId: string) => {
+  const handleSquarePaymentSuccess = async (paymentId: string, method: 'square' | 'voucher' = 'square') => {
     console.log('handleSquarePaymentSuccess called with paymentId:', paymentId);
     setIsProcessing(true);
     try {
@@ -663,7 +667,7 @@ export default function Checkout() {
         subtotal,
         shipping: discountedShipping,
         total: finalTotal,
-        paymentMethod: 'square',
+        paymentMethod: method,
         squarePaymentId: paymentId,
         coupon: appliedCoupon ? {
           id: appliedCoupon.coupon?.id,
@@ -1312,7 +1316,8 @@ export default function Checkout() {
                       </div>
                     </div>
 
-                    {/* PayPal Account */}
+                    {/* PayPal Account (not with a gift voucher) */}
+                    {!isVoucherApplied && (
                     <div 
                       className={`border rounded-lg p-3 md:p-4 hover-elevate cursor-pointer min-h-11 ${selectedPaymentMethod === 'paypal' ? 'border-primary bg-primary/5' : ''}`} 
                       data-testid="payment-option-paypal"
@@ -1338,6 +1343,7 @@ export default function Checkout() {
                         </Label>
                       </div>
                     </div>
+                    )}
 
                     {/* Klarna - Buy Now Pay Later */}
                     <div 
@@ -1411,7 +1417,26 @@ export default function Checkout() {
                           We accept all major cards and digital wallets
                         </p>
                         
-                        {/* Square Payment Form */}
+                        {voucherCoversAll ? (
+                          <div className="space-y-3 rounded-lg border bg-card p-4" data-testid="voucher-covers-all">
+                            <p className="font-medium text-sm">Your gift voucher covers this whole order. Nothing to pay.</p>
+                            <Button
+                              size="lg" className="w-full" disabled={isProcessing || !termsAccepted}
+                              onClick={() => {
+                                if (!isFormValid) {
+                                  setTouchedFields({ firstName: true, lastName: true, email: true, phone: true, address: true, city: true, postalCode: true });
+                                  toast({ title: "Please complete all fields", description: "Fill in your delivery information to continue.", variant: "destructive" });
+                                  return;
+                                }
+                                handleSquarePaymentSuccess('VOUCHER-' + crypto.randomUUID(), 'voucher');
+                              }}
+                              data-testid="button-place-voucher-order"
+                            >
+                              {isProcessing ? "Placing your order..." : "Place order with gift voucher"}
+                            </Button>
+                            {!termsAccepted && <p className="text-xs text-muted-foreground">Please accept the terms and conditions to continue.</p>}
+                          </div>
+                        ) : (
                         <SquarePayment
                           amount={finalTotal}
                           currency="GBP"
@@ -1488,6 +1513,7 @@ export default function Checkout() {
                           }}
                           disabled={!termsAccepted || isProcessing}
                         />
+                        )}
                       </div>
                     )}
                     {selectedPaymentMethod === 'paypal' && (

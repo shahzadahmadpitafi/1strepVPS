@@ -115,7 +115,7 @@ export default function SquarePayment({
           lineItems,
           redirectUrl: `${window.location.origin}/checkout/complete`,
           discount: totalDiscount > 0 ? {
-            name: orderData.coupon?.code ? `Promo: ${orderData.coupon.code}` : 'Discount',
+            name: orderData.coupon?.id?.startsWith('voucher:') ? 'Gift voucher' : orderData.coupon?.code ? `Promo: ${orderData.coupon.code}` : 'Discount',
             amount: totalDiscount,
           } : undefined,
           // ── Ghost-payment prevention ───────────────────────────────────────
