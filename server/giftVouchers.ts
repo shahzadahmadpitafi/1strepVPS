@@ -215,13 +215,21 @@ export async function startVoucherPurchase(p: StartInput): Promise<{ ok: boolean
     VALUES (${code}, ${amount}, ${amount}, 'pending_payment', ${purchaserName}, ${purchaserEmail}, ${recipientName}, ${recipientEmailAddr}, ${message || null}, ${sendAt}, 'web', ${design}, ${forSelf}) RETURNING id`)).rows[0];
   const id: string = row.id;
   try {
-    const link = await square().checkout.paymentLinks.create({
+    const makeLink = (withEmail: boolean) => square().checkout.paymentLinks.create({
       idempotencyKey: crypto.randomUUID(),
       order: { locationId, referenceId: id, lineItems: [{ name: `1stRep Gift Voucher £${amount}`, quantity: "1", basePriceMoney: { amount: BigInt(Math.round(amount * 100)), currency: "GBP" } }] },
       // the voucher id travels in the PATH so it survives however Square adds its own parameters
       checkoutOptions: { redirectUrl: `${p.origin}/gift-vouchers/thanks/${id}`, askForShippingAddress: false, acceptedPaymentMethods: { applePay: true, googlePay: true, cashAppPay: false, afterpayClearpay: false } },
-      prePopulatedData: { buyerEmail: purchaserEmail },
+      ...(withEmail ? { prePopulatedData: { buyerEmail: purchaserEmail } } : {}),
     } as any);
+    // Square refuses a few addresses it considers invalid when pre-filling the form: never let that stop a sale, just don't pre-fill
+    let link;
+    try { link = await makeLink(true); }
+    catch (e1: any) {
+      if (!/buyer_email|INVALID_EMAIL/i.test(JSON.stringify(e1?.body ?? e1?.errors ?? e1?.message ?? ""))) throw e1;
+      console.warn("[Voucher] Square did not accept the email for pre-filling, retrying without it");
+      link = await makeLink(false);
+    }
     const url = link.paymentLink?.url;
     if (!url) throw new Error("no payment link");
     await db.execute(sql`UPDATE gift_vouchers SET payment_link_id = ${link.paymentLink?.id || null}, square_order_id = ${link.paymentLink?.orderId || null} WHERE id = ${id}`);
