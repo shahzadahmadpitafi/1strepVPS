@@ -134,7 +134,8 @@ import {
   sendInfluencerApplicationReceivedEmail,
   sendInfluencerApprovedEmail,
   sendInfluencerRejectedEmail,
-  sendInfluencerApplicationAdminNotificationEmail
+  sendInfluencerApplicationAdminNotificationEmail,
+  sendEmail as sendMainEmail
 } from "./email";
 import {
   smsResellerApplicationReceived,
@@ -1335,21 +1336,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           expiresAt
         });
         
-        // Send OTP email via Gmail
-        try {
-          const transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: {
-              user: process.env.GMAIL_USER || 'noreply@1strep.com',
-              pass: process.env.GMAIL_APP_PASSWORD || process.env.GMAIL_PASSWORD
-            }
-          });
-          
-          await transporter.sendMail({
-            from: process.env.GMAIL_USER || 'noreply@1strep.com',
-            to: user.email,
-            subject: "Your Password Reset OTP Code",
-            html: `
+        // Send the OTP from the main 1stRep mail server (info@1strep.com, properly signed, so it reaches inboxes);
+        // the old Gmail sender is only the backup.
+        const otpHtml = `
               <div style="font-family: Arial, sans-serif; background-color: #000; color: #fff; padding: 20px;">
                 <div style="max-width: 600px; margin: 0 auto;">
                   <h1>Password Reset Request</h1>
@@ -1361,12 +1350,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   <p>If you didn't request a password reset, please ignore this email.</p>
                 </div>
               </div>
-            `
+            `;
+        try {
+          const sentMain = await sendMainEmail(user.email, "Your 1stRep password reset code", otpHtml);
+          if (!sentMain) throw new Error("main mail server did not send");
+          console.log(`OTP email sent to ${user.email} via 1stRep mail server`);
+        } catch (mainErr) {
+        try {
+          console.warn("OTP via main mail server failed, trying Gmail:", (mainErr as any)?.message);
+          const transporter = nodemailer.createTransport({
+            service: "gmail",
+            auth: {
+              user: process.env.GMAIL_USER || "noreply@1strep.com",
+              pass: process.env.GMAIL_APP_PASSWORD || process.env.GMAIL_PASSWORD
+            }
           });
-          console.log(`OTP email sent to ${user.email} via Gmail`);
+          await transporter.sendMail({
+            from: process.env.GMAIL_USER || "noreply@1strep.com",
+            to: user.email,
+            subject: "Your 1stRep password reset code",
+            html: otpHtml
+          });
+          console.log(`OTP email sent to ${user.email} via Gmail (backup)`);
         } catch (emailError) {
           console.error('Failed to send OTP email:', emailError);
           // Still return success but log the error
+        }
         }
 
         smsPasswordReset((user as any).phoneNumber || null, otp);
