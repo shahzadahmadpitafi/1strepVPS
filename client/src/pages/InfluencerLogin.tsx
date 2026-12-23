@@ -328,7 +328,7 @@ export default function InfluencerLogin() {
               <div className="mt-6 p-4 border rounded-md text-sm" style={{ borderColor: "#2a2a2a", background: "#111" }}>
                 <p className="font-semibold mb-1" style={{ color: GOLD }}>First time logging in?</p>
                 <p style={{ color: "#808080" }}>
-                  When your application is approved, you'll receive a temporary password by email.
+                  When your application is approved, we'll email you a link to choose your password.
                   Use the{" "}
                   <button onClick={() => switchMode("reset")} className="underline font-semibold" style={{ color: GOLD }}>
                     "Forgot / Set password"
@@ -592,7 +592,7 @@ export default function InfluencerLogin() {
                     Thank you for applying. Our team will review your application and get back to you within 7 days.
                   </p>
                   <p className="text-sm mb-8" style={{ color: "#505050" }}>
-                    If approved, you'll receive an email with a temporary password. Use the "Forgot / Set password" option on the login page to create your own password.
+                    If approved, you'll receive an email with a link to set your password. You can also use the "Forgot / Set password" option on the login page at any time.
                   </p>
                   <Button
                     onClick={() => { setApplySuccess(false); setMode("login"); setApplyForm({ fullName: "", email: "", phone: "", instagram: "", tiktok: "", youtube: "", sport: "", followerCount: "", message: "" }); }}

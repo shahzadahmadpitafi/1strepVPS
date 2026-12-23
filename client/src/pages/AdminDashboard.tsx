@@ -226,7 +226,7 @@ export default function AdminDashboard() {
     { id: "athletes", label: "Influencer Applications", icon: Trophy },
     { id: "athlete-profiles", label: "Manage Influencers", icon: Trophy },
     { id: "athlete-content", label: "Influencer Content", icon: Image },
-    { id: "influencer-credits", label: "Influencer Credits", icon: PoundSterling, external: "/admin/influencer-credits" },
+    { id: "influencer-credits", label: "Influencers (credit & cash-outs)", icon: PoundSterling, external: "/admin/influencer-credits" },
     { id: "events", label: "Community Events", icon: Calendar },
     { id: "competitions", label: "Competition Management", icon: Trophy, external: "/admin/competitions" },
   ];

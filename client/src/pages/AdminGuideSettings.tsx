@@ -373,7 +373,7 @@ export default function AdminGuideSettings() {
                 ["Influencer Applications", "New influencer programme applications"],
                 ["Manage Influencers", "Active influencer profiles"],
                 ["Influencer Content", "Submitted social post log"],
-                ["Influencer Credits", "Credit balances and redemptions"],
+                ["Influencers", "Credit, earnings and cash-outs"],
                 ["Community Events", "Events shown on the website"],
                 ["Team", "Internal team member management"],
                 ["Document Library", "Team document repository"],
