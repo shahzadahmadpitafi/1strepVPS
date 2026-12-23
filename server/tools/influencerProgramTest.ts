@@ -343,6 +343,9 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   check("...and it only has their own orders", !stmtText.includes(np.tracking_link));
   check("the statement needs a login", (await fetch(BASE + "/api/influencer/statement.csv")).status === 401);
 
+  const npCoupon: any = (await db.execute(sql`SELECT id FROM coupons WHERE code = ${np.tracking_link}`)).rows[0];
+  const npOrder = await place(anon, `other-buyer-${tag}@example.com`, { body: { coupon: { id: npCoupon.id, code: np.tracking_link, discountAmount: +(price * 0.1).toFixed(2) } } });
+  check("another influencer earns on their own code (kept separate)", !!npOrder.o && !!(await comm(npOrder.o.id)) && ((await comm(npOrder.o.id)) as any).athlete_profile_id === np.id);
   const as = (await admin.get("/api/admin/influencer-sales")).j;
   const arow = (as.rows || []).find((r: any) => r.orderNumber === twins.o.order_number);
   check("admin sees every order with the buyer's name and email, the products and the influencer", !!arow && arow.customerEmail === `twin-${tag}@example.com` && arow.items[0]?.name === variant.name && arow.influencer === "Test Influencer" && arow.code === slug && !!arow.paymentMethod);
@@ -537,11 +540,12 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   const everyRow = (await getOv()).sales;
   check("no order anywhere shows more earned than 25% of its value", everyRow.every((s: any) => s.commission <= s.orderValue * 0.25 + 0.011), JSON.stringify(everyRow.filter((s: any) => s.commission > s.orderValue * 0.25 + 0.011).slice(0, 2)));
   const badOrder = await mint(100);
+  const lifeBefore = (await getOv()).earnings.lifetime;
   await db.execute(sql`UPDATE influencer_commissions SET commission_amount = 500 WHERE order_id = ${badOrder.id}`);
   ov = await getOv();
   const badRow = ov.sales.find((s: any) => s.orderNumber === badOrder.order_number);
   check("an earning that is too high for its order is put 'under review', not counted", badRow?.state === "review" && ov.earnings.review >= 500 && ov.earnings.available < 500, JSON.stringify({ st: badRow?.state, rev: ov.earnings.review, av: ov.earnings.available }));
-  check("...and it is left out of 'earned so far' and the buyer count", ov.earnings.lifetime < 500 && ov.stats.orders === ov.sales.filter((s: any) => s.state !== "reversed" && s.state !== "review").length);
+  check("...and it is left out of 'earned so far' and the buyer count", Math.abs(ov.earnings.lifetime - (lifeBefore - 100)) < 0.02 && ov.stats.orders === ov.sales.filter((s: any) => s.state !== "reversed" && s.state !== "review").length);
   const asRev = (await admin.get(`/api/admin/influencer-sales?influencerId=${prof.id}&state=review`)).j;
   check("admin can see what is under review, with the order", asRev.rows.length === 1 && asRev.rows[0].orderNumber === badOrder.order_number && asRev.totals.review >= 500);
   await db.execute(sql`UPDATE influencer_payouts SET status = 'rejected' WHERE athlete_profile_id = ${prof.id} AND status IN ('requested','failed','processing')`);
