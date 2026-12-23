@@ -22991,7 +22991,17 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
           FROM stock_add_requests r JOIN product_variants v ON v.id = r.variant_id JOIN products p ON p.id = v.product_id
          WHERE (${status}::text IS NULL OR r.status = ${status}::text)
          ORDER BY r.id DESC LIMIT 200`)).rows;
-      res.json({ canDecide: stockEditors().includes(req.user!.id), requests: rows });
+      const setRows = (await db.execute(sql`SELECT s.id, s.product_id, s.mode, s.payload, s.status, s.requested_by_label, s.created_at, s.decided_by_label, s.decided_at, trim(p.name) AS product
+          FROM stock_set_requests s JOIN products p ON p.id = s.product_id WHERE (${status}::text IS NULL OR s.status = ${status}::text) ORDER BY s.id DESC LIMIT 100`)).rows as any[];
+      const wh = Object.fromEntries(((await db.execute(sql`SELECT id, name FROM warehouses`)).rows as any[]).map((w) => [w.id, w.name]));
+      const setRequests = [];
+      for (const s of setRows) {
+        const cur = (await db.execute(sql`SELECT warehouse_id, SUM(quantity)::int AS q FROM warehouse_inventory WHERE product_id = ${s.product_id} GROUP BY warehouse_id`)).rows as any[];
+        const now: Record<string, number> = Object.fromEntries(cur.map((c) => [c.warehouse_id, Number(c.q)]));
+        setRequests.push({ id: s.id, product: s.product, mode: s.mode, status: s.status, requested_by_label: s.requested_by_label, created_at: s.created_at,
+          lines: Object.entries(s.payload?.warehouseStock || {}).map(([wid, v]: any) => ({ warehouseId: wid, warehouse: wh[wid] || "Warehouse", quantity: Number(v.quantity), location: v.location || null, current: now[wid] ?? 0 })) });
+      }
+      res.json({ canDecide: stockEditors().includes(req.user!.id), requests: rows, setRequests });
     } catch (e) { console.error("stock-requests list error:", e); res.status(500).json({ error: "Could not load stock requests" }); }
   });
   const stockActorLabel = async (userId: string) => { const u: any = (await db.execute(sql`SELECT first_name, last_name, username, email FROM users WHERE id = ${userId}`)).rows[0]; return `${u?.first_name || ""} ${u?.last_name || ""}`.trim() || u?.username || u?.email || userId; };
@@ -23014,6 +23024,45 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       if (!r.ok) return res.status(r.status).json({ error: r.error });
       res.json({ success: true });
     } catch (e) { console.error("stock-request reject error:", e); res.status(500).json({ error: "Could not reject this request" }); }
+  });
+
+  // Puts approved warehouse quantities onto a product (same rules as saving the product as a stock editor): the warehouse record,
+  // then the total is shared across the product's variants so the shop and EPOS show it.
+  const applyWarehouseStockForProduct = async (productId: string, warehouseStock: Record<string, { quantity: number; location?: string | null; minStockLevel?: number }>) => {
+    let total = 0;
+    for (const [warehouseId, stock] of Object.entries(warehouseStock)) {
+      if (!stock || typeof stock.quantity !== 'number' || stock.quantity < 0 || !warehouseId) continue;
+      total += stock.quantity;
+      const existing = await db.select().from(warehouseInventory).where(and(eq(warehouseInventory.warehouseId, warehouseId), eq(warehouseInventory.productId, productId))).limit(1);
+      if (existing.length > 0) {
+        await db.update(warehouseInventory).set({ quantity: stock.quantity, location: stock.location || null, minStockLevel: stock.minStockLevel || 10, updatedAt: new Date() }).where(eq(warehouseInventory.id, existing[0].id));
+      } else {
+        await storage.createWarehouseInventory({ warehouseId, productId, size: 'ALL', color: 'ALL', quantity: stock.quantity, minStockLevel: stock.minStockLevel || 10, location: stock.location || null } as any);
+      }
+    }
+    const variants = await storage.getProductVariants(productId);
+    if (total > 0 && variants.length > 0) {
+      const per = Math.floor(total / variants.length), rem = total % variants.length;
+      for (let i = 0; i < variants.length; i++) await db.update(productVariants).set({ stockQuantity: per + (i < rem ? 1 : 0), updatedAt: new Date() }).where(eq(productVariants.id, variants[i].id));
+    }
+    invalidateCache('products'); invalidateCache('products-by-color');
+  };
+  app.post("/api/admin/stock-set-requests/:id/approve", requireAuth, requireAdmin, async (req, res) => {
+    try {
+      const { approveSetRequest } = await import("./stockGuard");
+      const overrides: Record<string, number> | null = req.body?.quantities && typeof req.body.quantities === 'object' ? Object.fromEntries(Object.entries(req.body.quantities).map(([k, v]) => [k, Number(v)])) : null;
+      const r2 = await approveSetRequest(parseInt(req.params.id), { id: req.user!.id, label: await stockActorLabel(req.user!.id) }, overrides, applyWarehouseStockForProduct);
+      if (!r2.ok) return res.status(r2.status).json({ error: r2.error });
+      res.json({ success: true });
+    } catch (e) { console.error("stock-set-request approve error:", e); res.status(500).json({ error: "Could not approve this request" }); }
+  });
+  app.post("/api/admin/stock-set-requests/:id/reject", requireAuth, requireAdmin, async (req, res) => {
+    try {
+      const { rejectSetRequest } = await import("./stockGuard");
+      const r2 = await rejectSetRequest(parseInt(req.params.id), { id: req.user!.id, label: await stockActorLabel(req.user!.id) }, String(req.body?.note || ""));
+      if (!r2.ok) return res.status(r2.status).json({ error: r2.error });
+      res.json({ success: true });
+    } catch (e) { console.error("stock-set-request reject error:", e); res.status(500).json({ error: "Could not reject this request" }); }
   });
 
   // Adds a delivery to a variant's stock (transaction record, stock number, live update, back-in-stock emails).

@@ -17,8 +17,9 @@ import type { Request, Response, NextFunction } from "express";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 
-// Dennis's admin account. Change with the STOCK_EDITOR_USER_IDS environment variable (comma separated user ids).
-const DEFAULT_EDITORS = ["6260f553-2058-412b-8144-0f4b31c42cf9"];
+// Dennis's and Shahzad's admin accounts: they can change stock numbers by hand AND approve other people's stock requests.
+// Change with the STOCK_EDITOR_USER_IDS environment variable (comma separated user ids).
+const DEFAULT_EDITORS = ["6260f553-2058-412b-8144-0f4b31c42cf9", "cee4400c-cf9a-401a-a155-1d48ccdfaa24"];
 
 export function stockEditors(): string[] {
   const v = (process.env.STOCK_EDITOR_USER_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -35,6 +36,10 @@ export async function ensureStockGuardTables() {
     cost_per_unit TEXT, notes TEXT, requested_by VARCHAR, requested_by_label TEXT, status TEXT NOT NULL DEFAULT 'pending',
     approved_quantity INTEGER, decided_by VARCHAR, decided_by_label TEXT, decided_at TIMESTAMPTZ, decision_note TEXT,
     notified_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS stock_set_requests (
+    id SERIAL PRIMARY KEY, product_id VARCHAR NOT NULL, mode TEXT NOT NULL DEFAULT 'update', payload JSONB NOT NULL, requested_by VARCHAR, requested_by_label TEXT,
+    status TEXT NOT NULL DEFAULT 'pending', decided_by VARCHAR, decided_by_label TEXT, decided_at TIMESTAMPTZ, decision_note TEXT, applied_payload JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS stock_watch_state (id INTEGER PRIMARY KEY DEFAULT 1, last_audit_id BIGINT NOT NULL DEFAULT 0, last_run_at TIMESTAMPTZ, last_summary TEXT)`);
   await db.execute(sql`INSERT INTO stock_watch_state (id, last_audit_id) SELECT 1, COALESCE(MAX(id), 0) FROM stock_audit ON CONFLICT (id) DO NOTHING`);
 }
@@ -66,13 +71,13 @@ async function userLabel(req: Request): Promise<string> {
   } catch { return req.user?.id || "unknown"; }
 }
 
-async function record(req: Request, allowed: boolean, detail: string, label?: string) {
+async function record(req: Request, allowed: boolean, detail: string, label?: string, silent = false) {
   try {
     const who = label ?? (await userLabel(req));
     const route = req.originalUrl.split("?")[0];
     await db.execute(sql`INSERT INTO stock_manual_edits (user_id, user_label, method, route, allowed, detail)
       VALUES (${req.user?.id || null}, ${who}, ${req.method}, ${route}, ${allowed}, ${detail.slice(0, 500)})`);
-    if (!allowed) await alertAdmins("Stock change blocked", `${who} tried to change stock by hand (${req.method} ${route}). ${detail}`);
+    if (!allowed && !silent) await alertAdmins("Stock change blocked", `${who} tried to change stock by hand (${req.method} ${route}). ${detail}`);
   } catch (e) { console.error("[StockGuard] could not record edit:", e); }
 }
 
@@ -86,7 +91,7 @@ function stripStockFields(b: any) {
 
 export type GuardMode = "block" | "strip" | "variantEdit" | "receive";
 
-const LOCKED_MESSAGE = "Changing stock numbers by hand is locked. Please ask Dennis to make the change. (Add Stock still works: it sends the delivery to Dennis to check and approve.)";
+const LOCKED_MESSAGE = "Changing stock numbers by hand is locked. Stock typed on a product, and Add Stock deliveries, are sent for approval instead. Please ask Dennis or Shahzad for any other change.";
 
 export function stockEditGuard(mode: GuardMode) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -100,7 +105,30 @@ export function stockEditGuard(mode: GuardMode) {
         return next();
       }
       if (mode === "strip") {
-        if (hasStockFields(req.body)) { stripStockFields(req.body); await record(req, false, "Stock fields were removed from this save; the rest was saved."); }
+        if (hasStockFields(req.body)) {
+          // the stock numbers typed on a product (per-warehouse quantities) are not thrown away: the product saves, and the numbers wait for approval
+          const ws = req.body?.warehouseStock;
+          const wanted = ws && typeof ws === "object" ? Object.fromEntries(Object.entries(ws).filter(([, v]: any) => v && typeof v.quantity === "number" && v.quantity >= 0)) : {};
+          stripStockFields(req.body);
+          if (Object.keys(wanted).length) {
+            const who = await userLabel(req);
+            const isCreate = req.method === "POST";
+            const origJson = res.json.bind(res);
+            (res as any).json = (body: any) => {
+              try {
+                const pid = isCreate ? body?.id : req.params?.id;
+                if (res.statusCode < 300 && pid) {
+                  if (body && typeof body === "object") body.stockPendingApproval = true;
+                  createSetRequest(pid, isCreate ? "create" : "update", wanted, req.user!.id, who, String(body?.name || req.body?.name || "")).catch((e) => console.error("[StockGuard] could not save the stock request:", e));
+                }
+              } catch (e) { console.error("[StockGuard] stock request hook failed:", e); }
+              return origJson(body);
+            };
+            await record(req, false, "Stock numbers sent for approval; the rest of the save went through.", who, true);
+          } else {
+            await record(req, false, "Stock fields were removed from this save; the rest was saved.");
+          }
+        }
         return next();
       }
       if (mode === "receive") {
@@ -114,7 +142,7 @@ export function stockEditGuard(mode: GuardMode) {
           await db.execute(sql`INSERT INTO stock_add_requests (variant_id, quantity, batch_number, supplier, location, cost_per_unit, notes, requested_by, requested_by_label)
             VALUES (${vid}, ${qty}, ${b.batchNumber || null}, ${b.supplier || null}, ${b.location || null}, ${b.costPerUnit ? String(b.costPerUnit) : null}, ${b.notes || null}, ${req.user!.id}, ${who})`);
           scheduleRequestDigest();
-          return res.status(202).json({ success: true, pending: true, message: "Sent to Dennis to check and approve. The stock is added once he approves." });
+          return res.status(202).json({ success: true, pending: true, message: "Sent to Dennis or Shahzad to check and approve. The stock is added once they approve." });
         }
         await record(req, false, `Refused: quantity ${req.body?.quantity} (only a positive delivery can be added).`);
         return res.status(403).json({ error: LOCKED_MESSAGE });
@@ -136,6 +164,38 @@ export function stockEditGuard(mode: GuardMode) {
       return res.status(500).json({ error: "Stock check failed, nothing was changed." });
     }
   };
+}
+
+/** Stock numbers typed on a product by someone who cannot change stock: saved as a request for a stock editor to approve. */
+export async function createSetRequest(productId: string, mode: "create" | "update", warehouseStock: any, userId: string, who: string, productName: string) {
+  await db.execute(sql`INSERT INTO stock_set_requests (product_id, mode, payload, requested_by, requested_by_label) VALUES (${productId}, ${mode}, ${JSON.stringify({ warehouseStock })}::jsonb, ${userId}, ${who})`);
+  const lines = Object.values(warehouseStock).reduce((n: number, v: any) => n + Number(v.quantity || 0), 0);
+  await alertAdmins("Stock numbers waiting for your approval", `${who} ${mode === "create" ? "added" : "edited"} "${productName}" with ${lines} unit(s) of stock. It will not show as stock until you approve it (Inventory page, top).`);
+}
+
+export async function approveSetRequest(id: number, actor: { id: string; label: string }, overrides: Record<string, number> | null, apply: (productId: string, warehouseStock: any) => Promise<void>): Promise<DecideResult> {
+  if (!stockEditors().includes(actor.id)) return { ok: false, status: 403, error: "Only a stock editor can approve" };
+  const claimed: any = (await db.execute(sql`UPDATE stock_set_requests SET status = 'approved', decided_by = ${actor.id}, decided_by_label = ${actor.label}, decided_at = NOW() WHERE id = ${id} AND status = 'pending' RETURNING *`)).rows[0];
+  if (!claimed) return { ok: false, status: 409, error: "This request was already decided" };
+  const ws: any = JSON.parse(JSON.stringify(claimed.payload?.warehouseStock || {}));
+  for (const [wid, q] of Object.entries(overrides || {})) if (ws[wid] && Number.isFinite(q) && q >= 0) ws[wid].quantity = Math.floor(q);
+  try {
+    // written down first so the unexplained-decrease watch knows this is an approved change
+    await db.execute(sql`INSERT INTO stock_manual_edits (user_id, user_label, method, route, allowed, detail) VALUES (${actor.id}, ${actor.label}, 'POST', '/api/admin/stock-set-requests/approve', true, ${`approved stock request ${id} (asked by ${claimed.requested_by_label})`})`);
+    await apply(claimed.product_id, ws);
+    await db.execute(sql`UPDATE stock_set_requests SET applied_payload = ${JSON.stringify({ warehouseStock: ws })}::jsonb WHERE id = ${id}`);
+  } catch (e) {
+    await db.execute(sql`UPDATE stock_set_requests SET status = 'pending', decided_by = NULL, decided_by_label = NULL, decided_at = NULL WHERE id = ${id}`);
+    throw e;
+  }
+  return { ok: true, status: 200 };
+}
+
+export async function rejectSetRequest(id: number, actor: { id: string; label: string }, note: string): Promise<DecideResult> {
+  if (!stockEditors().includes(actor.id)) return { ok: false, status: 403, error: "Only a stock editor can reject" };
+  const r: any = await db.execute(sql`UPDATE stock_set_requests SET status = 'rejected', decided_by = ${actor.id}, decided_by_label = ${actor.label}, decided_at = NOW(), decision_note = ${note.slice(0, 300) || null} WHERE id = ${id} AND status = 'pending'`);
+  if (!r.rowCount) return { ok: false, status: 409, error: "This request was already decided" };
+  return { ok: true, status: 200 };
 }
 
 export type DecideResult = { ok: boolean; status: number; error?: string };

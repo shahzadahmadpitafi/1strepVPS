@@ -23,6 +23,8 @@ interface StockRequest {
   created_at: string;
 }
 
+interface SetRequest { id: number; product: string; mode: string; requested_by_label: string; created_at: string; lines: { warehouseId: string; warehouse: string; quantity: number; location: string | null; current: number }[] }
+
 /**
  * Add Stock entries from members who cannot change stock by hand. They wait here until the stock editor checks the
  * amount and approves (or corrects, or rejects) each line. Nothing is added to the stock before that.
@@ -30,7 +32,8 @@ interface StockRequest {
 export default function PendingStockAdditions() {
   const { toast } = useToast();
   const [amounts, setAmounts] = useState<Record<number, string>>({});
-  const { data } = useQuery<{ canDecide: boolean; requests: StockRequest[] }>({
+  const [setQty, setSetQty] = useState<Record<string, string>>({});
+  const { data } = useQuery<{ canDecide: boolean; requests: StockRequest[]; setRequests?: SetRequest[] }>({
     queryKey: ["/api/admin/stock-requests"],
     refetchInterval: 30000,
   });
@@ -59,8 +62,25 @@ export default function PendingStockAdditions() {
     onError: (e: any) => toast({ title: "Could not reject", description: String(e?.message || e), variant: "destructive" }),
   });
 
+  const approveSet = useMutation({
+    mutationFn: async (r: SetRequest) => {
+      const quantities: Record<string, number> = {};
+      for (const l of r.lines) { const v = setQty[r.id + ":" + l.warehouseId]; if (v !== undefined && v !== "") quantities[l.warehouseId] = Number(v); }
+      const res = await apiRequest("POST", `/api/admin/stock-set-requests/${r.id}/approve`, { quantities });
+      return res.json();
+    },
+    onSuccess: () => { toast({ title: "Approved", description: "The stock numbers are now live." }); refresh(); },
+    onError: (e: any) => toast({ title: "Could not approve", description: String(e?.message || e), variant: "destructive" }),
+  });
+  const rejectSet = useMutation({
+    mutationFn: async (r: SetRequest) => (await apiRequest("POST", `/api/admin/stock-set-requests/${r.id}/reject`, {})).json(),
+    onSuccess: () => { toast({ title: "Rejected", description: "The stock numbers were not applied." }); refresh(); },
+    onError: (e: any) => toast({ title: "Could not reject", description: String(e?.message || e), variant: "destructive" }),
+  });
+
   const rows = data?.requests || [];
-  if (!rows.length) return null;
+  const setRows = data?.setRequests || [];
+  if (!rows.length && !setRows.length) return null;
   const canDecide = !!data?.canDecide;
 
   return (
@@ -68,16 +88,41 @@ export default function PendingStockAdditions() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <ClipboardCheck className="h-5 w-5" />
-          Stock additions waiting for approval
-          <Badge variant="secondary">{rows.length}</Badge>
+          Stock waiting for approval
+          <Badge variant="secondary">{rows.length + setRows.length}</Badge>
         </CardTitle>
         <CardDescription>
           {canDecide
             ? "Check each amount against the delivery. Nothing is added to the stock until you approve. You can correct the amount before approving."
-            : "These deliveries were entered and are waiting for Dennis to check and approve them. The stock is added once he approves."}
+            : "These were entered and are waiting for Dennis or Shahzad to check and approve them. The stock is added once they approve."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
+        {setRows.map((r) => (
+          <div key={"set" + r.id} className="rounded-md border p-3 space-y-2" data-testid={`stock-set-request-${r.id}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-medium">{r.product} <Badge variant="outline">{r.mode === "create" ? "New product" : "Edited product"}</Badge></div>
+                <div className="text-xs text-muted-foreground">Entered by {r.requested_by_label} on {format(new Date(r.created_at), "MMM dd, HH:mm")}</div>
+              </div>
+              {canDecide && (
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => approveSet.mutate(r)} disabled={approveSet.isPending || rejectSet.isPending} data-testid={`button-approve-set-${r.id}`}>Approve</Button>
+                  <Button size="sm" variant="outline" onClick={() => rejectSet.mutate(r)} disabled={approveSet.isPending || rejectSet.isPending} data-testid={`button-reject-set-${r.id}`}>Reject</Button>
+                </div>
+              )}
+            </div>
+            <div className="grid gap-1.5 text-sm">
+              {r.lines.map((l) => (
+                <div key={l.warehouseId} className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-[160px]">{l.warehouse}{l.location ? <span className="text-muted-foreground"> · {l.location}</span> : null}</span>
+                  <span>Now <b>{l.current}</b> &rarr; <b>{setQty[r.id + ":" + l.warehouseId] || l.quantity}</b></span>
+                  {canDecide && <Input type="number" min={0} className="w-24 h-8" placeholder={String(l.quantity)} value={setQty[r.id + ":" + l.warehouseId] ?? ""} onChange={(e) => setSetQty((a) => ({ ...a, [r.id + ":" + l.warehouseId]: e.target.value }))} aria-label="Correct amount" />}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
         {rows.map((r) => (
           <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-md border p-3" data-testid={`stock-request-${r.id}`}>
             <div className="min-w-[220px] flex-1">

@@ -620,7 +620,9 @@ export default function ModernProductForm({ product, onSuccess }: ModernProductF
       }
       return apiRequest("POST", "/api/admin/products", data);
     },
-    onSuccess: () => {
+    onSuccess: async (res: any) => {
+      let stockPending = false;
+      try { stockPending = !!(await res.clone().json())?.stockPendingApproval; } catch { /* no body */ }
       queryClient.invalidateQueries({ queryKey: ["/api/products"] });
       // Clear the draft on successful creation (not on update)
       if (!product?.id) {
@@ -628,7 +630,7 @@ export default function ModernProductForm({ product, onSuccess }: ModernProductF
       }
       toast({
         title: product ? "Product updated" : "Product created",
-        description: product ? "Product has been updated successfully" : "New product has been added to catalogue",
+        description: (product ? "Product has been updated successfully" : "New product has been added to catalogue") + (stockPending ? ". The stock numbers you typed have been sent to Dennis or Shahzad to approve. They will show as stock once approved." : ""),
       });
       onSuccess();
     },
