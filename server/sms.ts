@@ -139,11 +139,11 @@ export function smsSubscriptionActivated(phone: string | null | undefined, busin
 }
 
 export function smsInfluencerApplicationReceived(phone: string | null | undefined, name: string, onError?: (message: string) => void): void {
-  smsAsync(phone, `Hi ${name}, thanks for applying to the 1stRep Influencer Programme! We'll review your application within 7 days. If approved, you'll get your own discount code plus 100 welcome credits. – 1stRep`, onError);
+  smsAsync(phone, `Hi ${name}, thanks for applying to the 1stRep Influencer Programme! We'll review your application within 7 days. If approved, you'll get £100 of free 1stRep credit plus your own code that earns you up to 25% on every sale. – 1stRep`, onError);
 }
 
 export function smsInfluencerApproved(phone: string | null | undefined, name: string, discountCode: string, onError?: (message: string) => void): void {
-  smsAsync(phone, `Congrats ${name} — you're in! Your 1stRep Influencer code is ${discountCode}, plus 100 welcome credits added to your account. Log in at 1strep.com/login to get started. – 1stRep`, onError);
+  smsAsync(phone, `Congrats ${name} — you're in! Your 1stRep Influencer code is ${discountCode}, plus £100 of 1stRep credit added to your account. Log in at 1strep.com/login to get started. – 1stRep`, onError);
 }
 
 export function smsAbandonedCart(phone: string | null | undefined, name: string, onError?: (message: string) => void): void {

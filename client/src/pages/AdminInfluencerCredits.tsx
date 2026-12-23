@@ -225,6 +225,16 @@ export default function AdminInfluencerCredits() {
   const [contentFilter, setContentFilter] = useState<"all" | "approved" | "pending" | "featured">("all");
   const [contentSearch, setContentSearch] = useState("");
 
+  const { data: payouts = [] } = useQuery<any[]>({ queryKey: ["/api/admin/influencer-payouts"] });
+  const [payoutDialog, setPayoutDialog] = useState<{ p: any; status: "paid" | "rejected" } | null>(null);
+  const [payoutRef, setPayoutRef] = useState("");
+  const [payoutNote, setPayoutNote] = useState("");
+  const resolvePayoutMutation = useMutation({
+    mutationFn: async () => { const r = await apiRequest("PATCH", `/api/admin/influencer-payouts/${payoutDialog!.p.id}`, { status: payoutDialog!.status, reference: payoutRef || undefined, note: payoutNote || undefined }); return r.json(); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/admin/influencer-payouts"] }); queryClient.invalidateQueries({ queryKey: ["/api/admin/influencers"] }); setPayoutDialog(null); setPayoutRef(""); setPayoutNote(""); toast({ title: "Cash-out updated" }); },
+    onError: (e: any) => toast({ title: "Could not update", description: String(e?.message || "").replace(/^\d+:\s*/, ""), variant: "destructive" }),
+  });
+
   const { data: influencers = [], isLoading: loadingInfluencers } = useQuery<InfluencerSummary[]>({
     queryKey: ["/api/admin/influencers"],
   });
@@ -324,8 +334,8 @@ export default function AdminInfluencerCredits() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Influencer Credits</h1>
-          <p className="text-muted-foreground text-sm">Manage credit balances, discount variants, and redemptions</p>
+          <h1 className="text-2xl font-bold">Influencers</h1>
+          <p className="text-muted-foreground text-sm">£100 credit, 25% commission split, sales and cash-outs</p>
         </div>
         {pendingRedemptionsCount > 0 && (
           <Badge className="text-white" style={{ backgroundColor: GOLD }}>
@@ -348,21 +358,21 @@ export default function AdminInfluencerCredits() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-sm text-muted-foreground">Total Credits Held</span>
+              <span className="text-sm text-muted-foreground">Credit held (spend-only)</span>
               <PoundSterling className="h-4 w-4 text-muted-foreground" />
             </div>
             <div className="text-2xl font-bold">
-              {Math.round(influencers.reduce((sum, i) => sum + parseFloat(i.credit_balance || "0"), 0))} credits
+              £{influencers.reduce((sum, i) => sum + parseFloat(i.credit_balance || "0"), 0).toFixed(2)}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-sm text-muted-foreground">Pending Redemptions</span>
+              <span className="text-sm text-muted-foreground">Cash-outs waiting</span>
               <Gift className="h-4 w-4 text-muted-foreground" />
             </div>
-            <div className="text-2xl font-bold">{pendingRedemptionsCount}</div>
+            <div className="text-2xl font-bold" data-testid="admin-cashouts-waiting">{payouts.filter((p: any) => p.status === "requested").length}</div>
           </CardContent>
         </Card>
         <Card>
@@ -379,6 +389,12 @@ export default function AdminInfluencerCredits() {
       <Tabs defaultValue="influencers">
         <TabsList className="flex-wrap">
           <TabsTrigger value="influencers">All Influencers</TabsTrigger>
+          <TabsTrigger value="cashouts" data-testid="tab-admin-cashouts">
+            Cash-outs
+            {payouts.filter((p: any) => p.status === "requested").length > 0 && (
+              <Badge className="ml-2 text-white text-xs bg-sky-600">{payouts.filter((p: any) => p.status === "requested").length}</Badge>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="redemptions">
             Redemptions
             {pendingRedemptionsCount > 0 && (
@@ -396,6 +412,29 @@ export default function AdminInfluencerCredits() {
             )}
           </TabsTrigger>
         </TabsList>
+
+        {/* CASH-OUTS TAB */}
+        <TabsContent value="cashouts" className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>Cash-out requests</CardTitle><CardDescription>Pay the influencer (PayPal or bank transfer using the details below), then mark it paid. Declining puts the money back in their available balance.</CardDescription></CardHeader>
+            <CardContent>
+              {payouts.length === 0 ? <p className="text-muted-foreground text-center py-8">No cash-out requests yet.</p> : (
+                <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted-foreground"><th className="py-2 pr-3">Requested</th><th className="pr-3">Influencer</th><th className="pr-3 text-right">Amount</th><th className="pr-3">Pay to</th><th className="pr-3">Status</th><th></th></tr></thead><tbody>
+                  {payouts.map((p: any) => (
+                    <tr key={p.id} className="border-t align-top" data-testid={`payout-row-${p.id}`}>
+                      <td className="py-3 pr-3 whitespace-nowrap">{new Date(p.requestedAt).toLocaleDateString("en-GB")}</td>
+                      <td className="pr-3"><div className="font-medium">{p.firstName} {p.lastName}</div><div className="text-xs text-muted-foreground">{p.email} · {p.orders} orders</div></td>
+                      <td className="pr-3 text-right font-semibold tabular-nums">£{Number(p.amount).toFixed(2)}</td>
+                      <td className="pr-3 max-w-xs whitespace-pre-wrap break-words">{p.payoutDetails}</td>
+                      <td className="pr-3">{p.status === "requested" ? <Badge className="bg-sky-600 text-white">Waiting</Badge> : p.status === "paid" ? <Badge variant="secondary">Paid{p.reference ? ` · ${p.reference}` : ""}</Badge> : <Badge variant="destructive">Declined</Badge>}</td>
+                      <td className="whitespace-nowrap">{p.status === "requested" && (<><Button size="sm" onClick={() => { setPayoutDialog({ p, status: "paid" }); setPayoutRef(""); setPayoutNote(""); }} data-testid={`button-mark-paid-${p.id}`}>Mark paid</Button> <Button size="sm" variant="outline" onClick={() => { setPayoutDialog({ p, status: "rejected" }); setPayoutRef(""); setPayoutNote(""); }}>Decline</Button></>)}</td>
+                    </tr>
+                  ))}
+                </tbody></table></div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         {/* INFLUENCERS TAB */}
         <TabsContent value="influencers" className="space-y-4">
@@ -432,7 +471,9 @@ export default function AdminInfluencerCredits() {
                           <p className="text-xs text-muted-foreground">{inf.tracking_link ? `/${inf.tracking_link}` : inf.email}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-semibold" style={{ color: GOLD }}>{Math.round(parseFloat(inf.credit_balance || "0"))} cr</p>
+                          <p className="font-semibold" style={{ color: GOLD }}>£{parseFloat(inf.credit_balance || "0").toFixed(2)} credit</p>
+                          <p className="text-xs text-muted-foreground">£{Number((inf as any).earnings?.lifetime || 0).toFixed(2)} earned · £{Number((inf as any).earnings?.available || 0).toFixed(2)} available</p>
+                          {(inf as any).payout_requested && <Badge className="text-xs bg-sky-600 text-white">Cash-out requested</Badge>}
                           <div className="flex items-center gap-1 justify-end">
                             <Badge className={`${tierColors[inf.tier]} text-white text-xs`}>{inf.tier}</Badge>
                             {inf.garment_drop_eligible && <Package className="h-3 w-3" style={{ color: GOLD }} />}
@@ -481,9 +522,11 @@ export default function AdminInfluencerCredits() {
                           </div>
                           <div className="text-right">
                             <div className="text-2xl font-bold" style={{ color: GOLD }}>
-                              {Math.round(parseFloat(detail.profile.credit_balance || "0"))} credits
+                              £{parseFloat(detail.profile.credit_balance || "0").toFixed(2)}
                             </div>
-                            <p className="text-xs text-muted-foreground">Credit Balance</p>
+                            <p className="text-xs text-muted-foreground">Spend-only credit left</p>
+                            <p className="text-sm mt-2">Earned <strong>£{Number((detail.profile as any).earnings?.lifetime || 0).toFixed(2)}</strong> · Available <strong>£{Number((detail.profile as any).earnings?.available || 0).toFixed(2)}</strong></p>
+                            <p className="text-xs text-muted-foreground">Pending £{Number((detail.profile as any).earnings?.pending || 0).toFixed(2)} · Paid £{Number((detail.profile as any).earnings?.paid || 0).toFixed(2)}</p>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-2 mt-3">
@@ -526,13 +569,7 @@ export default function AdminInfluencerCredits() {
                                   {v.is_active && <Badge className="text-white text-xs" style={{ backgroundColor: GOLD }}>Active</Badge>}
                                 </div>
                                 <span className="text-muted-foreground">
-                                  {v.customer_discount_pct}% off ·{" "}
-                                  {(v as any).fixed_credits_per_order > 0
-                                    ? `${(v as any).fixed_credits_per_order} credits/sale`
-                                    : v.influencer_credit_pct > 0
-                                    ? `${v.influencer_credit_pct}% credit`
-                                    : "0 credits"}
-                                  {" "}· {v.use_count} uses
+                                  {v.customer_discount_pct}% off · influencer earns {25 - v.customer_discount_pct}%{" "}· {v.use_count} uses
                                 </span>
                               </div>
                             ))}
@@ -948,13 +985,22 @@ export default function AdminInfluencerCredits() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!payoutDialog} onOpenChange={(o) => !o && setPayoutDialog(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{payoutDialog?.status === "paid" ? "Mark as paid" : "Decline cash-out"}: £{Number(payoutDialog?.p.amount || 0).toFixed(2)}</DialogTitle><DialogDescription>{payoutDialog?.status === "paid" ? "Only do this after you have sent the money. The influencer gets an email." : "The money goes back to their available balance and they are told."}</DialogDescription></DialogHeader>
+          {payoutDialog?.status === "paid" && <div className="space-y-2"><Label>Payment reference (optional)</Label><Input value={payoutRef} onChange={(e) => setPayoutRef(e.target.value)} placeholder="e.g. PayPal transaction ID" /></div>}
+          <div className="space-y-2"><Label>{payoutDialog?.status === "paid" ? "Note to influencer (optional)" : "Reason (shown to the influencer)"}</Label><Input value={payoutNote} onChange={(e) => setPayoutNote(e.target.value)} /></div>
+          <DialogFooter><Button variant="outline" onClick={() => setPayoutDialog(null)}>Cancel</Button><Button onClick={() => resolvePayoutMutation.mutate()} disabled={resolvePayoutMutation.isPending} data-testid="button-confirm-payout">{resolvePayoutMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}Confirm</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Credit Adjust Dialog */}
       <Dialog open={showCreditDialog} onOpenChange={setShowCreditDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Adjust Credit Balance</DialogTitle>
+            <DialogTitle>Adjust credit (£)</DialogTitle>
             <DialogDescription>
-              Enter a positive number to add credits, negative to deduct.
+              Enter pounds: a positive number adds credit, negative takes it away.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">

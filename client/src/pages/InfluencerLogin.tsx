@@ -242,7 +242,7 @@ export default function InfluencerLogin() {
               <div className="mb-8">
                 <h1 className="text-3xl font-black mb-2" style={{ color: "#F5F5F0" }}>Welcome back</h1>
                 <p style={{ color: "#808080" }} className="text-sm">
-                  Log in to access your influencer dashboard, check your credits, and manage your content.
+                  Log in to see your credit, your sales and earnings, and to cash out.
                 </p>
               </div>
 
@@ -607,7 +607,7 @@ export default function InfluencerLogin() {
                   <div className="mb-8">
                     <h1 className="text-3xl font-black mb-2" style={{ color: "#F5F5F0" }}>Join Team 1stRep</h1>
                     <p style={{ color: "#808080" }} className="text-sm">
-                      Apply to become a 1stRep Influencer. Earn credits, unlock your personal discount code, and get rewarded.
+                      Apply to become a 1stRep Influencer. Get £100 of free credit, your own code, and earn up to 25% on every sale.
                     </p>
                   </div>
 

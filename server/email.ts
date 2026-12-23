@@ -1028,7 +1028,7 @@ export async function sendInfluencerApplicationReceivedEmail(details: {
           <p style="color: #ffffff; margin: 0;"><strong>Sport / Discipline:</strong> ${details.sport}</p>
         </div>
         <p style="color: #B0B0B0; line-height: 1.6; margin: 20px 0;">
-          If your application is approved, you'll receive another email with your login details, access to create your own coupon codes, and your <strong style="color:#FAFAF8;">100 welcome credits</strong>.
+          If your application is approved, you'll receive another email with your login details, <strong style="color:#FAFAF8;">£100 of free 1stRep credit</strong>, and your own code that earns you up to <strong style="color:#FAFAF8;">25% on every sale</strong>.
         </p>
         <p style="color: #6E6E6E; font-size: 14px; line-height: 1.6; margin: 0;">
           In the meantime, feel free to keep browsing our range at <a href="https://1strep.com" style="color:#FAFAF8;">1strep.com</a>.
@@ -1104,7 +1104,7 @@ export async function sendInfluencerApprovedEmail(details: {
         </table>
 
         <p style="color: #B0B0B0; line-height: 1.7; margin: 0 0 8px; font-size: 15px;">
-          Congratulations — your application to the <strong style="color: #ffffff;">1stRep Influencer Programme</strong> has been approved. Your account is live and your <strong style="color:#FAFAF8;">100 welcome credits</strong> have been added.
+          Congratulations — your application to the <strong style="color: #ffffff;">1stRep Influencer Programme</strong> has been approved. Your account is live and your <strong style="color:#FAFAF8;">£100 of 1stRep credit</strong> has been added.
         </p>
       </td>
     </tr>
@@ -1121,42 +1121,30 @@ export async function sendInfluencerApprovedEmail(details: {
       <td style="padding: 0 40px 40px;">
         <p style="color:#FAFAF8; margin: 0 0 16px; font-size: 10px; text-transform: uppercase; letter-spacing: 2px; font-weight: 700;">Your Programme Benefits</p>
 
-        <!-- Welcome credit -->
         <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 12px;">
           <tr>
             <td style="background-color: #080808; padding: 18px 20px; border-radius: 4px;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td>
-                    <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Welcome Credit</p>
-                    <p style="color:#FAFAF8; margin: 0; font-size: 22px; font-weight: 900;">100 Welcome Credits</p>
-                    <p style="color: #6E6E6E; margin: 4px 0 0; font-size: 12px;">Already added to your account — 50 credits = £30 to spend</p>
-                  </td>
-                  <td width="40" style="text-align: right; vertical-align: middle;">
-                    <span style="color:#FAFAF8; font-size: 28px;">&#9733;</span>
-                  </td>
-                </tr>
-              </table>
+              <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Free credit</p>
+              <p style="color:#FAFAF8; margin: 0 0 4px; font-size: 20px; font-weight: 900;">£100 of 1stRep credit</p>
+              <p style="color: #B0B0B0; margin: 0; font-size: 13px; line-height: 1.6;">Already in your account. Spend it on any 1stRep product at checkout (log in, then tick &ldquo;Use my 1stRep credit&rdquo;). It can only be used on 1stRep products and cannot be cashed out.</p>
             </td>
           </tr>
         </table>
-
-        <!-- Coupon codes -->
         <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 12px;">
           <tr>
             <td style="background-color: #080808; padding: 18px 20px; border-radius: 4px;">
-              <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Coupon Codes</p>
-              <p style="color: #B0B0B0; margin: 0; font-size: 13px; line-height: 1.6;">Create and share your own custom coupon codes directly from your dashboard. Give your followers exclusive discounts and earn store credits on every sale they generate.</p>
+              <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Your code</p>
+              <p style="color:#FAFAF8; margin: 0 0 4px; font-size: 20px; font-weight: 900;"><span style="letter-spacing:1px">${details.discountCode}</span></p>
+              <p style="color: #B0B0B0; margin: 0; font-size: 13px; line-height: 1.6;">Share it with your audience. It starts at <strong style="color:#FAFAF8;">10% off</strong> for them and you earn <strong style="color:#FAFAF8;">15%</strong> of every order. 1stRep sets aside 25% on each sale and <strong style="color:#FAFAF8;">you choose the split</strong> in your dashboard.</p>
             </td>
           </tr>
         </table>
-
-        <!-- Distribute credits -->
         <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 28px;">
           <tr>
             <td style="background-color: #080808; padding: 18px 20px; border-radius: 4px;">
-              <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Content Credits</p>
-              <p style="color: #B0B0B0; margin: 0; font-size: 13px; line-height: 1.6;">Submit your posts through your dashboard and earn store credits for every approved piece of content. Use your credits on any order or save them up.</p>
+              <p style="color: #6E6E6E; margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Get paid</p>
+              <p style="color:#FAFAF8; margin: 0 0 4px; font-size: 20px; font-weight: 900;">Cash out from £100</p>
+              <p style="color: #B0B0B0; margin: 0; font-size: 13px; line-height: 1.6;">Your dashboard shows every order made with your code and what you have earned. Earnings are confirmed 14 days after each order, and once £100 is available you can ask for a cash-out.</p>
             </td>
           </tr>
         </table>

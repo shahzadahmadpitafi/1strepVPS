@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,16 @@ export default function GiftVoucherBox({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // influencers who are logged in can spend their 1stRep credit here
+  const { data: credit } = useQuery<{ has: boolean; code?: string; balance?: number }>({ queryKey: ["/api/influencer/credit"], staleTime: 30000 });
+  const creditApplied = !!credit?.code && vouchers.some((v) => v.code === credit.code);
+  const useCredit = async () => {
+    if (!credit?.code || busy) return;
+    setBusy(true); setError("");
+    const err = await onAdd(credit.code);
+    setBusy(false);
+    if (err) setError(err);
+  };
 
   const add = async () => {
     if (!code.trim() || busy) return;
@@ -54,6 +65,11 @@ export default function GiftVoucherBox({
           </Button>
         </div>
       ))}
+      {credit?.has && !creditApplied && (
+        <Button type="button" variant="outline" onClick={useCredit} disabled={busy} className="w-full justify-between border-amber-500/50" data-testid={`button-use-influencer-credit${idSuffix}`}>
+          <span>Use my 1stRep credit</span><span className="font-semibold">£{Number(credit.balance || 0).toFixed(2)} available</span>
+        </Button>
+      )}
       <div className="flex gap-2">
         <Input
           placeholder={vouchers.length ? "Add another voucher" : "1R-XXXX-XXXX"}

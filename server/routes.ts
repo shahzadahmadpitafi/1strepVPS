@@ -14,6 +14,7 @@ import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth
 import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
 import { registerKlaviyoRoutes } from "./klaviyo";
+import { awardInfluencerCommission, registerInfluencerProgrammeRoutes, grantCredit, setupCode, STARTER_CREDIT, DEFAULT_CUSTOMER_PCT, earningsForMany, getCredit, adminAdjustBalance as adminAdjustCredit } from "./influencerProgram";
 import { registerVoucherRoutes } from "./giftVouchers";
 import { 
   insertUserSchema, 
@@ -5902,7 +5903,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Gift voucher codes (1R-XXXX-XXXX) are checked against the voucher balance instead of the coupon list
       const { isVoucherCode, validateVoucherForCheckout } = await import("./giftVouchers");
       if (isVoucherCode(String(code))) {
-        return res.json(await validateVoucherForCheckout(String(code), parseFloat(subtotal) || 0, req.ip || ""));
+        return res.json(await validateVoucherForCheckout(String(code), parseFloat(subtotal) || 0, req.ip || "", (req as any).user?.id || (req as any).session?.userId || null));
       }
 
       const result = await storage.validateCoupon(code, parseFloat(subtotal), userId, cartItems);
@@ -6633,39 +6634,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`📊 Created storefront commission: £${commissionAmount.toFixed(2)} (${commissionRate}%) for reseller ${storefrontResellerId} from storefront ${storefrontSlug}`);
         }
 
-        // Award influencer credits if order used an influencer's discount code
+        // Influencer commission: 25% pool split (audience % off, the rest is the influencer's)
         if (validatedCoupon?.code) {
-          try {
-            const influencerVariant = await db.execute(sql`
-              SELECT idv.*, ap.id as profile_id, ap.credit_balance
-              FROM influencer_discount_variants idv
-              JOIN athlete_profiles ap ON ap.id = idv.athlete_profile_id
-              WHERE idv.full_code = ${validatedCoupon.code} AND ap.is_active = true
-            `);
-            if (influencerVariant.rows.length > 0) {
-              const variant = influencerVariant.rows[0] as any;
-              const orderValue = serverCalculatedSubtotal;
-              // Fixed credits per order takes priority over percentage-based
-              const fixedCredits = parseInt(variant.fixed_credits_per_order) || 0;
-              const creditEarned = fixedCredits > 0
-                ? fixedCredits
-                : parseFloat((orderValue * (parseFloat(variant.influencer_credit_pct) / 100)).toFixed(2));
-              if (creditEarned > 0) {
-                await db.execute(sql`
-                  INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, order_id)
-                  VALUES (${variant.profile_id}, 'referral_sale', ${creditEarned}, ${'Referral sale: order ' + orderNumber + ' used code ' + validatedCoupon.code + (fixedCredits > 0 ? ' (+' + fixedCredits + ' credits)' : '')}, ${customerOrder[0].id})
-                `);
-                await db.execute(sql`
-                  UPDATE athlete_profiles SET credit_balance = credit_balance + ${creditEarned}, total_sales_generated = (CAST(total_sales_generated AS DECIMAL) + ${orderValue})::TEXT, total_orders_generated = total_orders_generated + 1
-                  WHERE id = ${variant.profile_id}
-                `);
-                await db.execute(sql`UPDATE influencer_discount_variants SET use_count = use_count + 1 WHERE id = ${variant.id}`);
-                console.log(`🏆 Awarded ${creditEarned} influencer credits for order ${orderNumber} (code: ${validatedCoupon.code})`);
-              }
-            }
-          } catch (influencerErr) {
-            console.error("Non-fatal: influencer credit award failed:", influencerErr);
-          }
+          await awardInfluencerCommission({ orderId: customerOrder[0].id, orderNumber, couponCode: validatedCoupon.code, subtotal: serverCalculatedSubtotal, discountAmount: Number(discountAmount) || 0, customerEmail: customerInfo?.email, customerName: `${customerInfo?.firstName || ''} ${customerInfo?.lastName || ''}`, userId });
         }
         
         console.log(`✅ Created customer order ${orderNumber}${storefrontSlug ? ` (via storefront: ${storefrontSlug})` : ''}`);
@@ -7192,7 +7163,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Gift vouchers: the server decides how much each one covers (never the browser), after any discount code
         const { priceVouchers } = await import("./giftVouchers");
         const goodsAfterCoupon = Math.max(0, serverCalculatedSubtotal - couponDiscount);
-        const pv = await priceVouchers(voucherCodes, goodsAfterCoupon);
+        const pv = await priceVouchers(voucherCodes, goodsAfterCoupon, userId);
         voucherLines = pv.lines.map((l) => ({ id: l.id, code: l.code, amount: l.amount }));
         voucherDiscount = pv.total;
         if (pv.problems.length > 0) {
@@ -7328,37 +7299,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.clearCart(cart.id);
       }
 
-      // Award influencer credits if order used an influencer's discount code
+      // Influencer commission: 25% pool split (audience % off, the rest is the influencer's)
       if (coupon?.code) {
-        try {
-          const influencerVariant = await db.execute(sql`
-            SELECT idv.*, ap.id as profile_id
-            FROM influencer_discount_variants idv
-            JOIN athlete_profiles ap ON ap.id = idv.athlete_profile_id
-            WHERE idv.full_code = ${coupon.code} AND ap.is_active = true
-          `);
-          if (influencerVariant.rows.length > 0) {
-            const variant = influencerVariant.rows[0] as any;
-            const fixedCredits = parseInt(variant.fixed_credits_per_order) || 0;
-            const creditEarned = fixedCredits > 0
-              ? fixedCredits
-              : parseFloat((serverCalculatedSubtotal * (parseFloat(variant.influencer_credit_pct) / 100)).toFixed(2));
-            if (creditEarned > 0) {
-              await db.execute(sql`
-                INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, order_id)
-                VALUES (${variant.profile_id}, 'referral_sale', ${creditEarned}, ${'Referral sale: order ' + order[0].orderNumber + ' used code ' + coupon.code + (fixedCredits > 0 ? ' (+' + fixedCredits + ' credits)' : '')}, ${order[0].id})
-              `);
-              await db.execute(sql`
-                UPDATE athlete_profiles SET credit_balance = credit_balance + ${creditEarned}, total_sales_generated = (CAST(total_sales_generated AS DECIMAL) + ${serverCalculatedSubtotal})::TEXT, total_orders_generated = total_orders_generated + 1
-                WHERE id = ${variant.profile_id}
-              `);
-              await db.execute(sql`UPDATE influencer_discount_variants SET use_count = use_count + 1 WHERE id = ${variant.id}`);
-              console.log(`🏆 Awarded ${creditEarned} influencer credits for order ${order[0].orderNumber} (code: ${coupon.code})`);
-            }
-          }
-        } catch (influencerErr) {
-          console.error("Non-fatal: influencer credit award failed:", influencerErr);
-        }
+        await awardInfluencerCommission({ orderId: order[0].id, orderNumber: order[0].orderNumber, couponCode: coupon.code, subtotal: serverCalculatedSubtotal, discountAmount: couponDiscount, customerEmail: email, customerName: `${firstName} ${lastName}`, userId });
       }
 
       // Send confirmation email
@@ -23024,6 +22967,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   // Add inventory (incoming stock)
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
   registerKlaviyoRoutes(app, requireAuth, requireAdmin);
+  registerInfluencerProgrammeRoutes(app, requireAuth, requireAdmin);
   registerVoucherRoutes(app, requireAuth, requireAdmin);
 
   // ---- Add Stock requests from other members: Dennis checks the amount and approves (see stockGuard.ts) ----
@@ -23931,37 +23875,9 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         }
       }
 
-      // Award influencer credits if order used an influencer's discount code
+      // Influencer commission: 25% pool split (audience % off, the rest is the influencer's)
       if (validatedCoupon?.code) {
-        try {
-          const influencerVariant = await db.execute(sql`
-            SELECT idv.*, ap.id as profile_id
-            FROM influencer_discount_variants idv
-            JOIN athlete_profiles ap ON ap.id = idv.athlete_profile_id
-            WHERE idv.full_code = ${validatedCoupon.code} AND ap.is_active = true
-          `);
-          if (influencerVariant.rows.length > 0) {
-            const variant = influencerVariant.rows[0] as any;
-            const fixedCredits = parseInt(variant.fixed_credits_per_order) || 0;
-            const creditEarned = fixedCredits > 0
-              ? fixedCredits
-              : parseFloat((serverCalculatedSubtotal * (parseFloat(variant.influencer_credit_pct) / 100)).toFixed(2));
-            if (creditEarned > 0) {
-              await db.execute(sql`
-                INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, order_id)
-                VALUES (${variant.profile_id}, 'referral_sale', ${creditEarned}, ${'Referral sale: order ' + orderNumber + ' used code ' + validatedCoupon.code + (fixedCredits > 0 ? ' (+' + fixedCredits + ' credits)' : '')}, ${createdOrder.id})
-              `);
-              await db.execute(sql`
-                UPDATE athlete_profiles SET credit_balance = credit_balance + ${creditEarned}, total_sales_generated = (CAST(total_sales_generated AS DECIMAL) + ${serverCalculatedSubtotal})::TEXT, total_orders_generated = total_orders_generated + 1
-                WHERE id = ${variant.profile_id}
-              `);
-              await db.execute(sql`UPDATE influencer_discount_variants SET use_count = use_count + 1 WHERE id = ${variant.id}`);
-              console.log(`🏆 Awarded ${creditEarned} influencer credits for order ${orderNumber} (code: ${validatedCoupon.code})`);
-            }
-          }
-        } catch (influencerErr) {
-          console.error("Non-fatal: influencer credit award failed:", influencerErr);
-        }
+        await awardInfluencerCommission({ orderId: createdOrder.id, orderNumber, couponCode: validatedCoupon.code, subtotal: serverCalculatedSubtotal, customerEmail, customerName: `${firstName} ${lastName}`, userId });
       }
 
       res.json({
@@ -28833,7 +28749,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         let trackingSlug = baseSlug;
         let slugSuffix = 1;
         while (true) {
-          const existing = await db.execute(sql`SELECT id FROM athlete_profiles WHERE tracking_link = ${trackingSlug}`);
+          const existing = await db.execute(sql`SELECT id FROM athlete_profiles WHERE tracking_link = ${trackingSlug} UNION ALL SELECT id FROM coupons WHERE UPPER(code) = ${trackingSlug}`);
           if (existing.rows.length === 0) break;
           trackingSlug = `${baseSlug}${slugSuffix}`;
           slugSuffix++;
@@ -28850,47 +28766,10 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         const newProfile = await db.execute(sql`SELECT id FROM athlete_profiles WHERE user_id = ${userId} ORDER BY joined_at DESC LIMIT 1`);
         if (newProfile.rows.length > 0) {
           const newProfileId = (newProfile.rows[0] as any).id;
-          // Grant 100 welcome credits
-          await db.execute(sql`
-            INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, created_by)
-            VALUES (${newProfileId}, 'welcome', 100, 'Welcome credits for joining the 1stRep Influencer Programme', ${req.user!.id})
-          `);
-          await db.execute(sql`
-            UPDATE athlete_profiles SET credit_balance = 100, welcome_credit_granted = true WHERE id = ${newProfileId}
-          `);
+          // Simple programme: £100 spend-only credit + ONE code (default 10% off for their audience, they keep 15%)
+          await grantCredit(userId, STARTER_CREDIT, 'Influencer programme credit (spend on 1stRep products only)', newProfileId);
+          await setupCode(newProfileId, DEFAULT_CUSTOMER_PCT, application.full_name);
 
-          // Create default discount variants: NAME10 (active) and NAME15
-          // fixed_credits_per_order=10 means influencer earns 10 flat credits per sale
-          const base10 = `${trackingSlug}10`;
-          const base15 = `${trackingSlug}15`;
-          await db.execute(sql`
-            INSERT INTO influencer_discount_variants (athlete_profile_id, code_suffix, full_code, customer_discount_pct, influencer_credit_pct, fixed_credits_per_order, is_active)
-            VALUES 
-              (${newProfileId}, '10', ${base10}, 10, 0, 10, true),
-              (${newProfileId}, '15', ${base15}, 15, 0, 10, false)
-          `);
-
-          // Create coupons for both variants (10% off default active)
-          const endDate = new Date();
-          endDate.setFullYear(endDate.getFullYear() + 1);
-          await db.execute(sql`
-            INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, start_date, end_date, is_active)
-            VALUES (gen_random_uuid(), ${base10}, ${'Influencer code - 10% discount for ' + application.full_name}, 'percentage', '10', '0', NULL, NOW(), ${endDate.toISOString()}, true)
-            ON CONFLICT (code) DO NOTHING
-          `);
-          await db.execute(sql`
-            INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, start_date, end_date, is_active)
-            VALUES (gen_random_uuid(), ${base15}, ${'Influencer code - 15% discount for ' + application.full_name}, 'percentage', '15', '0', NULL, NOW(), ${endDate.toISOString()}, false)
-            ON CONFLICT (code) DO NOTHING
-          `);
-
-          // Create personal 50% first-order coupon for the influencer themselves
-          const personal50Code = `${trackingSlug}50`;
-          await db.execute(sql`
-            INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, first_order_only, start_date, end_date, is_active)
-            VALUES (gen_random_uuid(), ${personal50Code}, ${'Personal 50% first-order discount for influencer ' + application.full_name}, 'percentage', '50', '0', 1, true, NOW(), ${endDate.toISOString()}, true)
-            ON CONFLICT (code) DO NOTHING
-          `);
         }
         
         console.log(`Athlete profile created for ${application.full_name} with influencer tracking slug: ${trackingSlug}`);
@@ -29291,18 +29170,8 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         RETURNING *
       `);
       
-      // Award credits when post is approved (if was previously pending/rejected)
-      if ((status === 'approved' || status === 'featured') && existing.status !== 'approved' && existing.status !== 'featured') {
-        const creditAmt = creditAmount ? parseFloat(creditAmount) : 1; // default 1 credit per approved post
-        await db.execute(sql`
-          INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, created_by)
-          VALUES (${existing.athlete_profile_id}, 'post_approved', ${creditAmt}, ${'Credit awarded for approved content submission (' + (existing.platform || 'social') + ')'}, ${user.id})
-        `);
-        await db.execute(sql`
-          UPDATE athlete_profiles SET credit_balance = credit_balance + ${creditAmt} WHERE id = ${existing.athlete_profile_id}
-        `);
-      }
-      
+      // (No credit per approved post any more: the programme is the £100 credit + commission on sales.)
+
       res.json(result.rows[0]);
     } catch (error) {
       console.error("Review content submission error:", error);
@@ -29626,169 +29495,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
     }
   });
 
-  // POST /api/influencer/discount-variants - create new code variant
-  app.post("/api/influencer/discount-variants", requireAuth, async (req, res) => {
-    try {
-      const { codeSuffix, customerDiscountPct, fixedCreditsPerOrder } = req.body;
-
-      // Validate
-      if (!codeSuffix || customerDiscountPct === undefined || fixedCreditsPerOrder === undefined) {
-        return res.status(400).json({ error: "codeSuffix, customerDiscountPct, and fixedCreditsPerOrder are required" });
-      }
-      const discPct = parseInt(customerDiscountPct);
-      const fixedCredits = parseInt(fixedCreditsPerOrder);
-      if (isNaN(discPct) || discPct < 1 || discPct > 50) {
-        return res.status(400).json({ error: "Customer discount must be between 1% and 50%" });
-      }
-      if (isNaN(fixedCredits) || fixedCredits < 0) {
-        return res.status(400).json({ error: "Fixed credits per order must be 0 or more" });
-      }
-      // Cap credits per sale at 1x the discount % offered, so a code can never
-      // pay out more in credits than the discount itself is costing.
-      if (fixedCredits > discPct) {
-        return res.status(400).json({ error: `Credits per sale can't exceed your discount % — max ${discPct} for a ${discPct}% discount` });
-      }
-
-      const profile = await db.execute(sql`SELECT id, discount_code FROM athlete_profiles WHERE user_id = ${req.user!.id}`);
-      if (profile.rows.length === 0) {
-        return res.status(403).json({ error: "Not an influencer" });
-      }
-      const profileData = profile.rows[0] as any;
-
-      // Build full code from tracking link slug + suffix
-      const profileWithSlug = await db.execute(sql`SELECT tracking_link FROM athlete_profiles WHERE id = ${profileData.id}`);
-      const slug = (profileWithSlug.rows[0] as any)?.tracking_link || profileData.id.slice(0, 4).toUpperCase();
-      const fullCode = `${slug}${codeSuffix.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
-
-      // Check uniqueness
-      const existing = await db.execute(sql`SELECT id FROM influencer_discount_variants WHERE full_code = ${fullCode}`);
-      if (existing.rows.length > 0) {
-        return res.status(400).json({ error: "This code suffix is already in use" });
-      }
-
-      // Insert variant
-      const result = await db.execute(sql`
-        INSERT INTO influencer_discount_variants (athlete_profile_id, code_suffix, full_code, customer_discount_pct, influencer_credit_pct, fixed_credits_per_order, is_active)
-        VALUES (${profileData.id}, ${codeSuffix}, ${fullCode}, ${discPct}, 0, ${fixedCredits}, false)
-        RETURNING *
-      `);
-
-      // Create coupon in coupons table
-      const endDate = new Date();
-      endDate.setFullYear(endDate.getFullYear() + 1);
-      await db.execute(sql`
-        INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, start_date, end_date, is_active)
-        VALUES (gen_random_uuid(), ${fullCode}, ${'Influencer code - ' + discPct + '% discount'}, 'percentage', ${discPct.toString()}, '0', NULL, NOW(), ${endDate.toISOString()}, false)
-        ON CONFLICT (code) DO NOTHING
-      `);
-
-      res.json(result.rows[0]);
-    } catch (error) {
-      console.error("Create discount variant error:", error);
-      res.status(500).json({ error: "Failed to create discount variant" });
-    }
-  });
-
-  // PATCH /api/influencer/discount-variants/:id/activate - switch active variant
-  app.patch("/api/influencer/discount-variants/:id/activate", requireAuth, async (req, res) => {
-    try {
-      const { id } = req.params;
-      const profile = await db.execute(sql`SELECT id FROM athlete_profiles WHERE user_id = ${req.user!.id}`);
-      if (profile.rows.length === 0) {
-        return res.status(403).json({ error: "Not an influencer" });
-      }
-      const profileId = (profile.rows[0] as any).id;
-
-      // Check variant belongs to this influencer
-      const variant = await db.execute(sql`SELECT * FROM influencer_discount_variants WHERE id = ${id} AND athlete_profile_id = ${profileId}`);
-      if (variant.rows.length === 0) {
-        return res.status(404).json({ error: "Variant not found" });
-      }
-      const variantData = variant.rows[0] as any;
-
-      // Deactivate all others, activate this one
-      await db.execute(sql`UPDATE influencer_discount_variants SET is_active = false WHERE athlete_profile_id = ${profileId}`);
-      await db.execute(sql`UPDATE influencer_discount_variants SET is_active = true WHERE id = ${id}`);
-
-      // Update coupons: disable all influencer coupons for this athlete, enable this one.
-      // Upsert rather than plain UPDATE — a plain UPDATE silently does nothing
-      // if the coupons row doesn't exist yet (e.g. legacy variants created
-      // before coupon-sync existed), leaving the code "active" in the
-      // influencer's dashboard while permanently rejected at checkout.
-      const allVariants = await db.execute(sql`SELECT full_code, customer_discount_pct FROM influencer_discount_variants WHERE athlete_profile_id = ${profileId}`);
-      const oneYearFromNow = new Date();
-      oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
-      for (const v of allVariants.rows) {
-        const code = (v as any).full_code;
-        const discPct = (v as any).customer_discount_pct;
-        const isActive = code === variantData.full_code;
-        await db.execute(sql`
-          INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, start_date, end_date, is_active)
-          VALUES (gen_random_uuid(), ${code}, ${'Influencer code - ' + discPct + '% discount'}, 'percentage', ${discPct.toString()}, '0', NULL, NOW(), ${oneYearFromNow.toISOString()}, ${isActive})
-          ON CONFLICT (code) DO UPDATE SET is_active = ${isActive}
-        `);
-      }
-
-      res.json({ success: true, activatedCode: variantData.full_code });
-    } catch (error) {
-      console.error("Activate variant error:", error);
-      res.status(500).json({ error: "Failed to activate variant" });
-    }
-  });
-
-  // POST /api/influencer/redemptions - submit redemption request
-  app.post("/api/influencer/redemptions", requireAuth, async (req, res) => {
-    try {
-      const { type, creditAmount, notes } = req.body;
-      const validTypes = ['cash_drawdown', 'store_credit', 'clothing_credit', 'gift_voucher', 'giveaway_code'];
-      if (!type || !validTypes.includes(type)) {
-        return res.status(400).json({ error: "Valid type is required: cash_drawdown, store_credit, clothing_credit, gift_voucher, or giveaway_code" });
-      }
-      const amount = parseFloat(creditAmount);
-      if (isNaN(amount) || amount <= 0) {
-        return res.status(400).json({ error: "Valid credit amount is required" });
-      }
-      if (amount < 50 || amount % 50 !== 0) {
-        return res.status(400).json({ error: "Credits must be redeemed in multiples of 50 (minimum 50)" });
-      }
-
-      const profile = await db.execute(sql`SELECT id, credit_balance FROM athlete_profiles WHERE user_id = ${req.user!.id}`);
-      if (profile.rows.length === 0) {
-        return res.status(403).json({ error: "Not an influencer" });
-      }
-      const profileData = profile.rows[0] as any;
-
-      if (parseFloat(profileData.credit_balance) < amount) {
-        return res.status(400).json({ error: "Insufficient credit balance" });
-      }
-
-      // Calculate cash/store value for display in the redemption record
-      const cashValue = type === 'cash_drawdown' ? (amount * 0.5).toFixed(2) : null;
-      const storeValue = type === 'store_credit' ? amount.toFixed(2) : null;
-      const valueNote = type === 'cash_drawdown'
-        ? `Cash drawdown: ${amount} credits = £${cashValue}`
-        : type === 'store_credit'
-        ? `Store credit: ${amount} credits = £${storeValue} store credit`
-        : `Redemption request: ${type.replace(/_/g, ' ')}`;
-
-      // Deduct balance and insert redemption request + transaction
-      await db.execute(sql`UPDATE athlete_profiles SET credit_balance = credit_balance - ${amount} WHERE id = ${profileData.id}`);
-      await db.execute(sql`
-        INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description)
-        VALUES (${profileData.id}, 'redemption', ${-amount}, ${valueNote})
-      `);
-      const result = await db.execute(sql`
-        INSERT INTO influencer_redemptions (athlete_profile_id, type, credit_amount, notes)
-        VALUES (${profileData.id}, ${type}, ${amount}, ${notes || valueNote})
-        RETURNING *
-      `);
-
-      res.json({ ...result.rows[0], cashValue, storeValue });
-    } catch (error) {
-      console.error("Submit redemption error:", error);
-      res.status(500).json({ error: "Failed to submit redemption" });
-    }
-  });
+  // (The old code-variant and credit-redemption routes were removed in the simple influencer programme: see server/influencerProgram.ts)
 
   // ==================== ADMIN INFLUENCER MANAGEMENT ROUTES ====================
 
@@ -29806,6 +29513,13 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         JOIN users u ON u.id = ap.user_id
         ORDER BY ap.joined_at DESC
       `);
+      const ids = (influencers.rows as any[]).map((r) => r.id);
+      const earn = await earningsForMany(ids);
+      const creds: any = {};
+      for (const r of (await db.execute(sql`SELECT ap.id, v.balance FROM athlete_profiles ap JOIN gift_vouchers v ON v.owner_user_id = ap.user_id AND v.kind = 'influencer'`)).rows as any[]) creds[r.id] = r.balance;
+      const open = new Set(((await db.execute(sql`SELECT athlete_profile_id FROM influencer_payouts WHERE status = 'requested'`)).rows as any[]).map((r) => r.athlete_profile_id));
+      res.json((influencers.rows as any[]).map((r) => ({ ...r, credit_balance: creds[r.id] ?? "0", earnings: earn[r.id], payout_requested: open.has(r.id) })));
+      return;
       res.json(influencers.rows);
     } catch (error) {
       console.error("Get admin influencers error:", error);
@@ -29829,6 +29543,10 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       const transactions = await db.execute(sql`SELECT * FROM influencer_credit_transactions WHERE athlete_profile_id = ${id} ORDER BY created_at DESC`);
       const redemptions = await db.execute(sql`SELECT * FROM influencer_redemptions WHERE athlete_profile_id = ${id} ORDER BY created_at DESC`);
 
+      const credit = await getCredit((profile.rows[0] as any).user_id);
+      const earn = (await earningsForMany([id]))[id];
+      (profile.rows[0] as any).credit_balance = credit ? credit.balance : 0;
+      (profile.rows[0] as any).earnings = earn;
       res.json({
         profile: profile.rows[0],
         variants: variants.rows,
@@ -29854,17 +29572,16 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         return res.status(400).json({ error: "Description is required" });
       }
 
-      const profile = await db.execute(sql`SELECT id, credit_balance FROM athlete_profiles WHERE id = ${id}`);
+      const profile = await db.execute(sql`SELECT id, user_id FROM athlete_profiles WHERE id = ${id}`);
       if (profile.rows.length === 0) return res.status(404).json({ error: "Profile not found" });
-
-      await db.execute(sql`UPDATE athlete_profiles SET credit_balance = credit_balance + ${adjustAmount} WHERE id = ${id}`);
-      await db.execute(sql`
-        INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, created_by)
-        VALUES (${id}, 'manual_adjust', ${adjustAmount}, ${description}, ${req.user!.id})
-      `);
-
-      const updated = await db.execute(sql`SELECT credit_balance FROM athlete_profiles WHERE id = ${id}`);
-      res.json({ success: true, newBalance: (updated.rows[0] as any).credit_balance });
+      const cr = await getCredit((profile.rows[0] as any).user_id);
+      if (!cr) return res.status(404).json({ error: "This influencer has no credit wallet yet" });
+      const newBal = Math.round((cr.balance + adjustAmount) * 100) / 100;
+      if (newBal < 0) return res.status(400).json({ error: "That would take the credit below £0" });
+      const adj = await adminAdjustCredit(cr.id, newBal, String(description), String((req.user as any)?.email || (req.user as any)?.id || "admin"));
+      if (!adj.ok) return res.status(400).json({ error: adj.error || "Could not adjust credit" });
+      await db.execute(sql`INSERT INTO influencer_credit_transactions (athlete_profile_id, type, amount, description, created_by) VALUES (${id}, 'manual_adjust', ${adjustAmount}, ${description}, ${req.user!.id})`);
+      res.json({ success: true, newBalance: newBal });
     } catch (error) {
       console.error("Credit adjust error:", error);
       res.status(500).json({ error: "Failed to adjust credit" });

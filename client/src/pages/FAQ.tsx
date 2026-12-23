@@ -120,7 +120,7 @@ export default function FAQ() {
         },
         {
           q: "What is the Influencer Programme?",
-          a: "Our Influencer Programme offers exclusive benefits to fitness content creators and brand ambassadors, including special pricing, early access, and promotional opportunities. Apply through the link in our footer."
+          a: "Approved influencers get £100 of free 1stRep credit (spendable on 1stRep products only) and their own discount code. On every sale made with the code, 25% of the product value is set aside: you choose how much goes to your audience as a discount and you keep the rest (for example 10% off for your audience means you earn 15%). Earnings are confirmed 14 days after the order and you can cash out once £100 is available. Apply through the Influencer Programme page."
         }
       ]
     },

@@ -592,7 +592,7 @@ export function registerSquareRoutes(app: Express) {
                 else if (c?.type === 'fixed_amount') maxDiscount = Math.min(parseFloat(c.value), serverSubtotal);
               }
               const codes: string[] = [...(Array.isArray(cp.vouchers) ? cp.vouchers.map((x: any) => String(x)) : []), ...(legacyVoucher ? [String(cp.code || '')] : [])].slice(0, 5);
-              if (codes.length > 0) maxDiscount += (await priceVouchers(codes, Math.max(0, serverSubtotal - maxDiscount))).total;
+              if (codes.length > 0) maxDiscount += (await priceVouchers(codes, Math.max(0, serverSubtotal - maxDiscount), (req as any).user?.id || (req as any).session?.userId || null)).total;
             }
             const lowestFair = Math.max(0, serverSubtotal - maxDiscount);
             const chargedPounds = orderLineItems.reduce((n: number, i: any) => n + Number(i.basePriceMoney.amount) * Number(i.quantity), 0) / 100;

@@ -341,11 +341,12 @@ export interface VoucherOk { id: string; code: string; balance: number; amount: 
 export interface VoucherLine extends VoucherOk {}
 
 /** One voucher against what is still to pay: how much would it cover? */
-export async function priceVoucher(codeInput: string, remaining: number): Promise<VoucherOk | { error: string }> {
+export async function priceVoucher(codeInput: string, remaining: number, userId?: string | null): Promise<VoucherOk | { error: string }> {
   const code = normaliseVoucherCode(codeInput);
   if (!code) return { error: "That is not a valid voucher code" };
-  const v: any = (await db.execute(sql`SELECT id, code, balance, status, expires_at FROM gift_vouchers WHERE code = ${code}`)).rows[0];
+  const v: any = (await db.execute(sql`SELECT id, code, balance, status, expires_at, owner_user_id, kind FROM gift_vouchers WHERE code = ${code}`)).rows[0];
   if (!v || v.status !== "active") return { error: "This voucher code was not found or is not active" };
+  if (v.owner_user_id && v.owner_user_id !== (userId || "")) return { error: userId ? "This credit belongs to a different account" : "This is influencer credit. Please log in to your own account to use it." };
   if (v.expires_at && new Date(v.expires_at) < new Date()) return { error: "This voucher has expired" };
   const balance = Number(v.balance);
   if (balance <= 0.004) return { error: "This voucher has no balance left" };
@@ -355,7 +356,7 @@ export async function priceVoucher(codeInput: string, remaining: number): Promis
 }
 
 /** Several vouchers in the order given: each covers what is left after the one before. */
-export async function priceVouchers(codes: string[], remaining: number): Promise<{ lines: VoucherLine[]; problems: { code: string; error: string }[]; total: number }> {
+export async function priceVouchers(codes: string[], remaining: number, userId?: string | null): Promise<{ lines: VoucherLine[]; problems: { code: string; error: string }[]; total: number }> {
   const lines: VoucherLine[] = [], problems: { code: string; error: string }[] = [];
   const seen = new Set<string>();
   let left = Math.max(0, remaining);
@@ -363,7 +364,7 @@ export async function priceVouchers(codes: string[], remaining: number): Promise
     const norm = normaliseVoucherCode(raw);
     if (norm && seen.has(norm)) continue;
     if (norm) seen.add(norm);
-    const r = await priceVoucher(raw, left);
+    const r = await priceVoucher(raw, left, userId);
     if ("error" in r) { problems.push({ code: String(raw), error: r.error }); continue; }
     lines.push(r);
     left = Math.round((left - r.amount) * 100) / 100;
@@ -372,17 +373,17 @@ export async function priceVouchers(codes: string[], remaining: number): Promise
 }
 
 /** The checkout "Gift voucher" box. `remaining` is what is still to pay on the goods after discount codes and vouchers already added. */
-export async function checkVoucherForCheckout(codeInput: string, remaining: number, ip: string) {
+export async function checkVoucherForCheckout(codeInput: string, remaining: number, ip: string, userId?: string | null) {
   if (tooManyTries(ip || "?")) return { valid: false, error: "Too many attempts. Please try again in a few minutes." };
-  const r = await priceVoucher(codeInput, remaining);
+  const r = await priceVoucher(codeInput, remaining, userId);
   if ("error" in r) return { valid: false, error: r.error };
   return { valid: true, code: r.code, balance: r.balance, amount: r.amount };
 }
 
 /** Old single-voucher shape used by the discount-code box (kept so older open checkouts still work). */
-export async function validateVoucherForCheckout(codeInput: string, subtotal: number, ip: string) {
+export async function validateVoucherForCheckout(codeInput: string, subtotal: number, ip: string, userId?: string | null) {
   if (tooManyTries(ip || "?")) return { valid: false, error: "Too many attempts. Please try again in a few minutes." };
-  const r = await priceVoucher(codeInput, subtotal);
+  const r = await priceVoucher(codeInput, subtotal, userId);
   if ("error" in r) return { valid: false, error: r.error };
   return {
     valid: true, isVoucher: true, balance: r.balance, discountAmount: r.amount, shippingDiscountAmount: 0,
@@ -393,7 +394,7 @@ export async function validateVoucherForCheckout(codeInput: string, subtotal: nu
 export async function voucherBalanceLookup(codeInput: string, ip: string) {
   if (tooManyTries("bal:" + (ip || "?"))) return { valid: false, error: "Too many attempts. Please try again in a few minutes." };
   const code = normaliseVoucherCode(codeInput);
-  const v: any = code ? (await db.execute(sql`SELECT code, initial_amount, balance, status, expires_at FROM gift_vouchers WHERE code = ${code}`)).rows[0] : null;
+  const v: any = code ? (await db.execute(sql`SELECT code, initial_amount, balance, status, expires_at FROM gift_vouchers WHERE code = ${code} AND kind = 'gift'`)).rows[0] : null;
   if (!v || !["active", "void"].includes(v.status)) return { valid: false, error: "We could not find that voucher. Please check the code and try again." };
   const expired = v.expires_at && new Date(v.expires_at) < new Date();
   if (v.status === "void") return { valid: false, error: "This voucher is no longer valid. Please contact info@1strep.com." };
@@ -413,7 +414,7 @@ export async function redeemVoucher(voucherId: string, amount: number, orderId: 
 export async function notifyAfterRedemption(voucherId: string, used: number, shopperEmail?: string | null) {
   try {
     const v: any = (await db.execute(sql`SELECT * FROM gift_vouchers WHERE id = ${voucherId}`)).rows[0];
-    if (!v) return;
+    if (!v || v.kind === "influencer") return;
     if (shopperEmail && emailOk(shopperEmail)) { const m = balanceEmail(v, used); await sendEmail(shopperEmail, m.subject, m.html); }
     const claimed: any = (await db.execute(sql`UPDATE gift_vouchers SET first_use_notified_at = NOW() WHERE id = ${voucherId} AND first_use_notified_at IS NULL RETURNING id`)).rows[0];
     if (claimed && v.source === "web" && !v.for_self && emailOk(v.purchaser_email) && String(v.purchaser_email).toLowerCase() !== String(shopperEmail || "").toLowerCase()) {
@@ -506,16 +507,16 @@ export async function restoreCancelledOrderVouchers(): Promise<number> {
 export async function voucherAccounting() {
   const months = (await db.execute(sql`WITH s AS (
       SELECT date_trunc('month', paid_at) m, COALESCE(SUM(initial_amount) FILTER (WHERE source = 'web'), 0) sold, COALESCE(SUM(initial_amount) FILTER (WHERE source = 'admin'), 0) issued
-      FROM gift_vouchers WHERE paid_at IS NOT NULL AND status IN ('active', 'void') GROUP BY 1),
+      FROM gift_vouchers WHERE paid_at IS NOT NULL AND kind = 'gift' AND status IN ('active', 'void') GROUP BY 1),
     r AS (SELECT date_trunc('month', created_at) m, COALESCE(SUM(amount) FILTER (WHERE kind = 'order'), 0) online, COALESCE(SUM(amount) FILTER (WHERE kind = 'shop'), 0) shop, COALESCE(SUM(amount) FILTER (WHERE kind = 'restore'), 0) restored
-      FROM gift_voucher_redemptions GROUP BY 1)
+      FROM gift_voucher_redemptions WHERE voucher_id IN (SELECT id FROM gift_vouchers WHERE kind = 'gift') GROUP BY 1)
     SELECT to_char(COALESCE(s.m, r.m), 'YYYY-MM') AS month, COALESCE(s.sold, 0) AS sold, COALESCE(s.issued, 0) AS issued, COALESCE(r.online, 0) AS online, COALESCE(r.shop, 0) AS shop, COALESCE(r.restored, 0) AS restored
     FROM s FULL JOIN r ON s.m = r.m ORDER BY 1 DESC LIMIT 24`)).rows;
   const t: any = (await db.execute(sql`SELECT
       COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'web' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS owed_paid,
       COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'admin' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS owed_free,
       COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND source = 'web' AND expires_at <= NOW()), 0) AS expired_paid
-    FROM gift_vouchers`)).rows[0];
+    FROM gift_vouchers WHERE kind = 'gift'`)).rows[0];
   return { months, owedPaid: Number(t.owed_paid), owedFree: Number(t.owed_free), expiredUnspentPaid: Number(t.expired_paid) };
 }
 
@@ -587,7 +588,7 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
     try { res.json(await voucherPublicStatus(req.params.id)); } catch { res.json({ state: "pending" }); }
   });
   app.post("/api/vouchers/check", async (req, res) => {
-    try { res.json(await checkVoucherForCheckout(String(req.body?.code || ""), Number(req.body?.remaining) || 0, req.ip || "")); } catch { res.status(500).json({ valid: false, error: "Could not check that code. Please try again." }); }
+    try { res.json(await checkVoucherForCheckout(String(req.body?.code || ""), Number(req.body?.remaining) || 0, req.ip || "", (req as any).user?.id || (req as any).session?.userId || null)); } catch { res.status(500).json({ valid: false, error: "Could not check that code. Please try again." }); }
   });
   app.post("/api/vouchers/balance", async (req, res) => {
     try { res.json(await voucherBalanceLookup(String(req.body?.code || ""), req.ip || "")); } catch { res.status(500).json({ valid: false, error: "Could not check that code. Please try again." }); }
@@ -596,15 +597,15 @@ export function registerVoucherRoutes(app: Express, auth: RequestHandler, admin:
   app.get("/api/admin/vouchers", auth, admin, async (_req, res) => {
     const rows = (await db.execute(sql`SELECT id, code, initial_amount AS "initialAmount", balance, status, purchaser_name AS "purchaserName", purchaser_email AS "purchaserEmail",
       recipient_name AS "recipientName", recipient_email AS "recipientEmail", send_at AS "sendAt", sent_at AS "sentAt", send_attempts AS "sendAttempts", no_auto_send AS "noAutoSend", expires_at AS "expiresAt", paid_at AS "paidAt", source, note, design, created_at AS "createdAt"
-      FROM gift_vouchers WHERE status <> 'pending_payment' OR created_at > NOW() - INTERVAL '2 days' ORDER BY created_at DESC LIMIT 500`)).rows;
+      FROM gift_vouchers WHERE kind = 'gift' AND (status <> 'pending_payment' OR created_at > NOW() - INTERVAL '2 days') ORDER BY created_at DESC LIMIT 500`)).rows;
     const t: any = (await db.execute(sql`SELECT COALESCE(SUM(initial_amount) FILTER (WHERE status IN ('active','void') AND source = 'web'),0) AS sold,
       COALESCE(SUM(balance) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())),0) AS outstanding,
       COUNT(*) FILTER (WHERE status = 'active' AND balance > 0 AND (expires_at IS NULL OR expires_at > NOW())) AS active,
-      COALESCE((SELECT SUM(amount) FROM gift_voucher_redemptions WHERE kind IN ('order','shop')),0) AS redeemed FROM gift_vouchers`)).rows[0];
+      COALESCE((SELECT SUM(amount) FROM gift_voucher_redemptions r2 WHERE r2.kind IN ('order','shop') AND r2.voucher_id IN (SELECT id FROM gift_vouchers WHERE kind = 'gift')),0) AS redeemed FROM gift_vouchers WHERE kind = 'gift'`)).rows[0];
     res.json({ vouchers: rows, totals: { sold: Number(t.sold), outstanding: Number(t.outstanding), active: Number(t.active), redeemed: Number(t.redeemed) }, designs: DESIGNS });
   });
   app.get("/api/admin/vouchers.csv", auth, admin, async (_req, res) => {
-    const rows = (await db.execute(sql`SELECT code, initial_amount, balance, status, source, purchaser_name, purchaser_email, recipient_name, recipient_email, design, paid_at, sent_at, expires_at, note FROM gift_vouchers WHERE status <> 'pending_payment' ORDER BY created_at DESC`)).rows as any[];
+    const rows = (await db.execute(sql`SELECT code, initial_amount, balance, status, source, purchaser_name, purchaser_email, recipient_name, recipient_email, design, paid_at, sent_at, expires_at, note FROM gift_vouchers WHERE kind = 'gift' AND status <> 'pending_payment' ORDER BY created_at DESC`)).rows as any[];
     const cols = ["code", "initial_amount", "balance", "status", "source", "purchaser_name", "purchaser_email", "recipient_name", "recipient_email", "design", "paid_at", "sent_at", "expires_at", "note"];
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="gift-vouchers-${new Date().toISOString().slice(0, 10)}.csv"`);

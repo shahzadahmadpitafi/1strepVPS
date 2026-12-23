@@ -163,8 +163,8 @@ export default function AthleteProgram() {
 
           <ScrollReveal delay={0.3}>
             <p className="text-lg md:text-xl font-light max-w-2xl mx-auto mb-10 leading-relaxed" style={{ color: '#a0a0a0' }}>
-              Become an official 1stRep influencer. Earn store credits for every post, unlock your personal discount code,
-              and get rewarded from day one.
+              Become an official 1stRep influencer. Get £100 of free 1stRep credit, share your own code,
+              and earn up to 25% on every sale. You choose how much goes to your audience.
             </p>
           </ScrollReveal>
 
@@ -200,9 +200,9 @@ export default function AthleteProgram() {
           style={{ borderColor: '#2a2a2a', background: 'rgba(13,13,13,0.85)' }}>
           <div className="max-w-4xl mx-auto px-4 grid grid-cols-3 gap-4 text-center">
             {[
-              { value: '£100', label: 'Welcome Credit' },
-              { value: 'Credits', label: 'Per Approved Post' },
-              { value: '50%', label: 'Product Discount' },
+              { value: '£100', label: 'Free 1stRep Credit' },
+              { value: '25%', label: 'To Split On Every Sale' },
+              { value: '£100', label: 'Cash Out From' },
             ].map(stat => (
               <div key={stat.label}>
                 <div className="text-2xl md:text-3xl font-black" style={{ color: GOLD }}>{stat.value}</div>
@@ -230,23 +230,23 @@ export default function AthleteProgram() {
             {[
               {
                 icon: Wallet,
-                title: '£100 Welcome Credit',
-                desc: 'Credited to your account immediately on approval. Spend it on any 1stRep product.'
-              },
-              {
-                icon: Banknote,
-                title: 'Credits Per Post',
-                desc: 'Every piece of content our team approves earns you store credits — instantly added to your balance.'
+                title: '£100 Free Credit',
+                desc: 'Added to your account when you are approved. Spend it on any 1stRep product. It can only be used on 1stRep items and cannot be cashed out.'
               },
               {
                 icon: Tag,
-                title: 'Up to 50% Discount',
-                desc: 'Your personal influencer code gives you up to 50% off — and earns credits every time a customer uses it.'
+                title: 'Your Own Code',
+                desc: 'You get a personal code (like YOURNAME). Every order made with it is tracked to you, with a clear report in your dashboard.'
+              },
+              {
+                icon: Banknote,
+                title: '25% On Every Sale',
+                desc: 'For each sale, 25% of the product value is set aside. You choose how much goes to your audience as a discount. You keep the rest.'
               },
               {
                 icon: Zap,
-                title: 'Early Access',
-                desc: 'Receive and review new 1stRep products before they launch publicly.'
+                title: 'Cash Out From £100',
+                desc: 'Once £100 of your earnings is available, ask for a cash-out from your dashboard. We pay by PayPal or bank transfer.'
               },
             ].map((benefit, i) => {
               const Icon = benefit.icon;
@@ -263,6 +263,43 @@ export default function AthleteProgram() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ── HOW THE 25% WORKS ── */}
+      <section className="py-28 px-4" style={{ background: '#0D0D0D' }} data-testid="section-split-explainer">
+        <div className="max-w-4xl mx-auto">
+          <ScrollReveal>
+            <div className="text-center mb-12">
+              <p className="text-xs font-bold uppercase tracking-widest mb-4" style={{ color: GOLD }}>Simple</p>
+              <h2 className="text-5xl md:text-6xl font-black mb-4" style={{ color: '#F5F5F0' }}>You Choose The Split</h2>
+              <p className="text-lg max-w-2xl mx-auto" style={{ color: '#808080' }}>
+                On every sale made with your code, 25% of the product value is set aside. Give some to your audience as a discount, and keep the rest.
+              </p>
+            </div>
+          </ScrollReveal>
+          <ScrollReveal delay={0.1}>
+            <div className="border" style={{ borderColor: '#2a2a2a', background: '#111111' }}>
+              <div className="grid grid-cols-3 text-xs font-bold uppercase tracking-widest p-4 border-b" style={{ borderColor: '#2a2a2a', color: '#808080' }}>
+                <div>Your audience gets</div><div className="text-center">You earn</div><div className="text-right">On a £50 order you earn</div>
+              </div>
+              {[5, 10, 15, 20, 25].map((d) => (
+                <div key={d} className="grid grid-cols-3 items-center p-4 border-b last:border-b-0" style={{ borderColor: '#1f1f1f' }}>
+                  <div className="text-xl font-black" style={{ color: '#F5F5F0' }}>{d}% off</div>
+                  <div className="text-center text-xl font-black" style={{ color: GOLD }}>{25 - d}%</div>
+                  <div className="text-right text-xl font-black" style={{ color: '#F5F5F0' }}>£{((50 * (25 - d)) / 100).toFixed(2)}</div>
+                </div>
+              ))}
+            </div>
+          </ScrollReveal>
+          <ScrollReveal delay={0.2}>
+            <ul className="mt-8 space-y-2 text-sm" style={{ color: '#808080' }}>
+              <li>Your earnings are confirmed 14 days after the order (the return period). Cancelled or refunded orders do not earn.</li>
+              <li>Cash out any time once £100 of your earnings is available.</li>
+              <li>You can change your split whenever you like. It applies to new orders.</li>
+              <li>The £100 credit is for buying 1stRep products only. It cannot be cashed out, and you cannot earn commission on your own orders.</li>
+            </ul>
+          </ScrollReveal>
         </div>
       </section>
 
@@ -398,8 +435,8 @@ export default function AthleteProgram() {
             {[
               { step: '01', title: 'Apply Online', desc: 'Fill out our application with your social handles and a short message about yourself.' },
               { step: '02', title: 'We Review', desc: 'Our team reviews every application within 7 days and contacts you with a decision.' },
-              { step: '03', title: 'Get Rewarded', desc: 'Approved influencers receive £100 store credit and a personal discount code immediately.' },
-              { step: '04', title: 'Create & Earn', desc: 'Post content, submit it through your portal, and earn store credits for every approved post.' },
+              { step: '03', title: 'Get Your Credit & Code', desc: 'Approved influencers get £100 of 1stRep credit and a personal code straight away.' },
+              { step: '04', title: 'Share & Earn', desc: 'Pick your split, share your code, and watch every sale and earning in your dashboard. Cash out from £100.' },
             ].map((s, i) => (
               <ScrollReveal key={i} delay={i * 0.12}>
                 <div className="text-center relative">
@@ -425,8 +462,8 @@ export default function AthleteProgram() {
             <Trophy className="w-14 h-14 mx-auto mb-8" style={{ color: GOLD }} />
             <h2 className="text-5xl md:text-6xl font-black mb-6" style={{ color: '#F5F5F0' }}>Ready to Join?</h2>
             <p className="text-lg mb-12 leading-relaxed" style={{ color: '#808080' }}>
-              Apply today and unlock your £100 welcome credit, a personal discount code,
-              and store credits for every piece of content you create.
+              Apply today to get £100 of free 1stRep credit, your own code, and up to 25% on
+              every sale you bring in.
             </p>
             <Button
               size="lg"

@@ -389,6 +389,9 @@ app.use((req, res, next) => {
     try {
       const { ensureVoucherTables, startVoucherScheduler } = await import("./giftVouchers");
       await ensureVoucherTables();
+      const ip = await import("./influencerProgram");
+      await ip.ensureInfluencerTables();
+      ip.migrateToSimpleProgramme().catch((e: any) => console.error("[Influencer] migration failed:", e?.message || e));
       startVoucherScheduler();
       const { ensureKlaviyoTables } = await import("./klaviyo");
       await ensureKlaviyoTables();

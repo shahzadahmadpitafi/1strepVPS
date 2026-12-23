@@ -83,10 +83,10 @@ export default function AthleteOnboarding() {
   }
 
   const benefits = [
-    { icon: Gift, title: "50% Product Discount", description: "Use your exclusive code on all products" },
-    { icon: Camera, title: "Content Features", description: "Get featured on our social channels" },
-    { icon: Users, title: "Community Access", description: "Join exclusive athlete events" },
-    { icon: Star, title: "Early Access", description: "First to try new products" },
+    { icon: Gift, title: "£100 Free Credit", description: "Spend it on any 1stRep product (not cashable)" },
+    { icon: Star, title: "Your Own Code", description: "Every order made with it is tracked to you" },
+    { icon: Users, title: "Earn On Every Sale", description: "25% to split: you choose the discount, you keep the rest" },
+    { icon: Camera, title: "Cash Out From £100", description: "Ask for a payout once £100 of earnings is available" },
   ];
 
   return (
@@ -163,47 +163,40 @@ export default function AthleteOnboarding() {
                 <Gift className="h-8 w-8 text-green-500" />
               </div>
               <CardTitle className="text-3xl" data-testid="text-discount-title">
-                Your Discount Codes
+                Your Code
               </CardTitle>
               <CardDescription className="text-lg mt-2">
-                A personal code for you, plus a referral code to share
+                You decide how much of each sale goes to your audience
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
-              {/* Personal 50% first-order code */}
               <div className="bg-gradient-to-r from-primary/10 to-primary/5 rounded-lg p-8 text-center mb-4">
-                <p className="text-sm text-muted-foreground mb-1">Your personal first-order code (50% off)</p>
+                <p className="text-sm text-muted-foreground mb-1">Your code</p>
                 <code className="text-3xl font-bold tracking-wider" data-testid="text-discount-code">
-                  {profile.tracking_link ? `${profile.tracking_link}50` : `${profile.discount_code}50`}
+                  {profile.tracking_link || profile.discount_code}
                 </code>
-                <p className="text-sm text-muted-foreground mt-2">
-                  One-time use · for your own first order only
-                </p>
+                <p className="text-sm text-muted-foreground mt-2">Share it with your audience</p>
               </div>
 
-              {/* Referral code */}
               <div className="bg-muted/50 rounded-lg p-4 text-center mb-6">
-                <p className="text-xs text-muted-foreground mb-1">Your shareable referral code (10% off for customers)</p>
-                <code className="text-xl font-bold tracking-wider" data-testid="text-referral-code">
-                  {profile.tracking_link ? `${profile.tracking_link}10` : `${profile.discount_code}10`}
-                </code>
-                <p className="text-xs text-muted-foreground mt-1">Share this with your audience — you earn credits every time it's used</p>
+                <p className="text-sm">It starts at <strong>10% off</strong> for your audience, and you earn <strong>15%</strong> of every order.</p>
+                <p className="text-xs text-muted-foreground mt-1" data-testid="text-referral-code">1stRep sets aside 25% on every sale. You choose the split, and you can change it any time in your dashboard.</p>
               </div>
 
               <div className="space-y-4 mb-6">
-                <h4 className="font-medium">How to use your personal code:</h4>
+                <h4 className="font-medium">How you get paid:</h4>
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-medium">1</div>
-                    <p className="text-sm">Shop your favourite 1stRep products</p>
+                    <p className="text-sm">Someone buys with your code. You see the order in your dashboard.</p>
                   </div>
                   <div className="flex items-start gap-3">
                     <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-medium">2</div>
-                    <p className="text-sm">Enter your personal code at checkout</p>
+                    <p className="text-sm">After 14 days (the return period) your earnings become available.</p>
                   </div>
                   <div className="flex items-start gap-3">
                     <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-medium">3</div>
-                    <p className="text-sm">Enjoy 50% off your first order!</p>
+                    <p className="text-sm">Once you have £100 available, ask for a cash-out. Your £100 credit is separate: spend it on 1stRep products.</p>
                   </div>
                 </div>
               </div>
