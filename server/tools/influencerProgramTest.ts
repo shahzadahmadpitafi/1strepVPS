@@ -121,7 +121,7 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   await new Promise<void>((r) => fakePayPal.listen(5099, "127.0.0.1", () => r()));
   await new Promise<void>((r) => mailSink.listen(5025, "127.0.0.1", () => r()));
   const tag = crypto.randomBytes(3).toString("hex");
-  const infEmail = `infl-${tag}@example.com`, shopEmail = `shopper-${tag}@example.com`, adminEmail = `admin-${tag}@example.com`;
+  const infEmail = `infl-${tag}@stg-sink.co.uk`, shopEmail = `shopper-${tag}@example.com`, adminEmail = `admin-${tag}@example.com`;
   const slug = ("ZZ" + tag).toUpperCase();
 
   const variant: any = (await db.execute(sql`SELECT v.id, v.product_id, v.size, v.color, v.stock_quantity AS stock, trim(p.name) AS name, p.retail_price AS price
@@ -522,7 +522,7 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   const root = process.cwd();
   const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? (d.name === "node_modules" || d.name === "tools" ? [] : walk(path.join(dir, d.name))) : /\.(tsx?|md)$/.test(d.name) ? [path.join(dir, d.name)] : []);
   const files = [...walk(path.join(root, "client", "src")), ...walk(path.join(root, "server"))];
-  const stale = [/100 welcome credits/i, /£150 welcome/i, /Credits Per (Approved )?Post/i, /earn (store )?credits? for every (approved )?(post|piece)/i, /50% off your first order/i, /personal 50%/i, /Content Credits \(£25/i, /100 credits = £/i];
+  const stale = [/100 welcome credits/i, /£150 welcome/i, /Credits Per (Approved )?Post/i, /earn (store )?credits? for every (approved )?(post|piece)/i, /50% off your first order/i, /personal 50%/i, /Content Credits \(£25/i, /100 credits = £/i, /personal50Code/];
   const hits: string[] = [];
   for (const f of files) { const txt = fs.readFileSync(f, "utf8"); for (const re of stale) if (re.test(txt)) hits.push(path.relative(root, f) + " -> " + re); }
   check("no screen, email or guide still talks about the old credits/50% rules", hits.length === 0, hits.slice(0, 4).join(" | "));

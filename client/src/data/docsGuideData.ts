@@ -1051,7 +1051,7 @@ export const doc6: GuideData = {
       { type: 'bullets', items: [
         { label: 'No credit for posts', detail: 'the old credit-per-approved-post reward no longer exists' },
         { label: 'No tiers', detail: 'every influencer has the same terms' },
-        { label: 'No personal 50% code', detail: 'the old first-order 50% code was switched off when the programme was simplified' },
+        { label: 'No personal first-order code', detail: 'the old one-time code for influencers\' own first order was switched off when the programme was simplified' },
       ]},
     ]},
   ],

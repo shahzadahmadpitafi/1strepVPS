@@ -317,7 +317,7 @@ export async function migrateToSimpleProgramme() {
       if (slug) {
         const main: any = (await db.execute(sql`SELECT v.id, ap.id AS owner FROM influencer_discount_variants v JOIN athlete_profiles ap ON ap.id = v.athlete_profile_id WHERE v.full_code = ${slug}`)).rows[0];
         if (!main || main.owner === p.id) await setupCode(p.id, pct, "migrated");
-        // the old personal "50% off your first order" code is gone (unused ones are switched off)
+        // the old personal first-order code is gone (unused ones are switched off)
         await db.execute(sql`UPDATE coupons SET is_active = FALSE WHERE code = ${slug + "50"} AND COALESCE(current_uses, 0) = 0`);
       }
     } catch (e: any) { console.error("[Influencer] migration problem for profile", p.id, e?.message || e); }

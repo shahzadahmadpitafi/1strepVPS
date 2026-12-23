@@ -29447,60 +29447,6 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
     }
   });
 
-  // GET /api/influencer/profile - own profile with credit info
-  app.get("/api/influencer/profile", requireAuth, async (req, res) => {
-    try {
-      const profile = await db.execute(sql`
-        SELECT ap.*, u.email, u.first_name, u.last_name
-        FROM athlete_profiles ap
-        JOIN users u ON u.id = ap.user_id
-        WHERE ap.user_id = ${req.user!.id} AND ap.is_active = true
-      `);
-      if (profile.rows.length === 0) {
-        return res.status(404).json({ error: "Profile not found" });
-      }
-      const profileData = profile.rows[0] as any;
-
-      // Get variants
-      const variants = await db.execute(sql`
-        SELECT * FROM influencer_discount_variants WHERE athlete_profile_id = ${profileData.id} ORDER BY created_at ASC
-      `);
-
-      // Get transactions
-      const transactions = await db.execute(sql`
-        SELECT * FROM influencer_credit_transactions WHERE athlete_profile_id = ${profileData.id} ORDER BY created_at DESC
-      `);
-
-      // Get redemptions
-      const redemptions = await db.execute(sql`
-        SELECT * FROM influencer_redemptions WHERE athlete_profile_id = ${profileData.id} ORDER BY created_at DESC
-      `);
-
-      // Get personal 50% first-order discount code info
-      const slug = profileData.tracking_link || '';
-      const personal50Code = slug ? `${slug}50` : null;
-      let personalDiscountUsed = false;
-      if (personal50Code) {
-        const couponRow = await db.execute(sql`
-          SELECT current_uses FROM coupons WHERE UPPER(code) = UPPER(${personal50Code}) LIMIT 1
-        `);
-        personalDiscountUsed = couponRow.rows.length > 0 && (couponRow.rows[0] as any).current_uses >= 1;
-      }
-
-      res.json({
-        profile: profileData,
-        variants: variants.rows,
-        transactions: transactions.rows,
-        redemptions: redemptions.rows,
-        personalDiscountCode: personal50Code,
-        personalDiscountUsed,
-      });
-    } catch (error) {
-      console.error("Get influencer profile error:", error);
-      res.status(500).json({ error: "Failed to load influencer profile" });
-    }
-  });
-
   // (The old code-variant and credit-redemption routes were removed in the simple influencer programme: see server/influencerProgram.ts)
 
   // ==================== ADMIN INFLUENCER MANAGEMENT ROUTES ====================
@@ -33314,34 +33260,6 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       console.log('[Startup] Content submission performance metric columns ensured.');
     } catch (err) {
       console.error('[Startup] Failed to add content submission metric columns:', err);
-    }
-  })();
-
-  // Startup migration: create personal 50% first-order coupons for existing influencers who don't have one
-  (async () => {
-    try {
-      const existingInfluencers = await db.execute(sql`
-        SELECT ap.id, ap.tracking_link, u.first_name, u.last_name
-        FROM athlete_profiles ap
-        JOIN users u ON u.id = ap.user_id
-        WHERE ap.tracking_link IS NOT NULL AND ap.is_active = true
-      `);
-      const endDate = new Date();
-      endDate.setFullYear(endDate.getFullYear() + 1);
-      for (const inf of existingInfluencers.rows as any[]) {
-        const slug = inf.tracking_link;
-        if (!slug) continue;
-        const personal50Code = `${slug}50`;
-        const fullName = `${inf.first_name || ''} ${inf.last_name || ''}`.trim();
-        await db.execute(sql`
-          INSERT INTO coupons (id, code, description, type, value, minimum_order_total, max_global_uses, first_order_only, start_date, end_date, is_active)
-          VALUES (gen_random_uuid(), ${personal50Code}, ${'Personal 50% first-order discount for influencer ' + fullName}, 'percentage', '50', '0', 1, true, NOW(), ${endDate.toISOString()}, true)
-          ON CONFLICT (code) DO NOTHING
-        `);
-      }
-      console.log(`[Startup] Personal 50% first-order coupons ensured for ${existingInfluencers.rows.length} influencer(s).`);
-    } catch (err) {
-      console.error('[Startup] Failed to create personal influencer coupons:', err);
     }
   })();
 
