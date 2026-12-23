@@ -235,26 +235,26 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   await db.execute(sql`UPDATE customer_orders SET is_paid = TRUE WHERE id = ${o2.o.id}`);
 
   // ───────────── D. cash-out ─────────────
-  const lowTry = await inf.post("/api/influencer/cashout", { details: "paypal@example.com" });
+  const lowTry = await inf.post("/api/influencer/cashout", { method: "bank", details: "paypal@example.com" });
   check("cash-out below £100 is refused with a clear message", lowTry.status === 400 && /£100/.test(lowTry.j.error || ""), `(${lowTry.j.error})`);
   await db.execute(sql`UPDATE influencer_commissions SET commission_amount = 70 WHERE order_id IN (${o1.o.id}, ${o2.o.id})`);
   ov = await getOv();
   check("with £140 available the cash-out button is on", ov.earnings.available === 140 && ov.canCashOut === true, JSON.stringify(ov.earnings));
-  check("a cash-out needs payment details", (await inf.post("/api/influencer/cashout", { details: "" })).status === 400);
-  const race = await Promise.all(Array.from({ length: 6 }, () => inf.post("/api/influencer/cashout", { details: "PayPal: infl@example.com" })));
+  check("a cash-out needs payment details", (await inf.post("/api/influencer/cashout", { method: "bank", details: "" })).status === 400);
+  const race = await Promise.all(Array.from({ length: 6 }, () => inf.post("/api/influencer/cashout", { method: "bank", details: "PayPal: infl@example.com" })));
   const wins = race.filter((x) => x.status === 200).length;
   const payoutsN = Number(((await db.execute(sql`SELECT count(*) n FROM influencer_payouts WHERE athlete_profile_id = ${prof.id}`)).rows[0] as any).n);
   check("six cash-out clicks at once make exactly one request", wins === 1 && payoutsN === 1, `(${wins} accepted, ${payoutsN} rows)`);
   ov = await getOv();
   check("after requesting: available £0, £140 requested, button off", ov.earnings.available === 0 && ov.earnings.requested === 140 && ov.canCashOut === false && ov.openPayout && Number(ov.openPayout.amount) === 140, JSON.stringify(ov.earnings));
-  check("a second request while one is waiting is refused", (await inf.post("/api/influencer/cashout", { details: "again please" })).status === 400);
+  check("a second request while one is waiting is refused", (await inf.post("/api/influencer/cashout", { method: "bank", details: "again please" })).status === 400);
   const pid = ((await adminPayouts()) as any[]).find((p) => p.status === "requested" && p.email === infEmail)?.id;
   check("admin can see the request with the payment details", !!pid && ((await adminPayouts()) as any[]).find((p) => p.id === pid)?.payoutDetails.includes("infl@example.com"));
   const rej = await resolvePayout(pid, "rejected", "test-admin", null, "bank details unclear");
   ov = await getOv();
   check("declining puts the money back to available and they can ask again", rej.ok && ov.earnings.available === 140 && ov.earnings.requested === 0 && ov.canCashOut === true);
   check("a declined request cannot be 'paid' later", (await resolvePayout(pid, "paid", "test-admin", "x", null)).ok === false);
-  const again2 = await inf.post("/api/influencer/cashout", { details: "PayPal: infl@example.com" });
+  const again2 = await inf.post("/api/influencer/cashout", { method: "bank", details: "PayPal: infl@example.com" });
   const pid2 = ((await adminPayouts()) as any[]).find((p) => p.status === "requested" && p.email === infEmail)?.id;
   check("they can ask again after a decline", again2.status === 200 && !!pid2);
   const paid = await resolvePayout(pid2, "paid", "test-admin", "PP-TEST-1", null);

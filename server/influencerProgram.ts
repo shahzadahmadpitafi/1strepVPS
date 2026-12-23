@@ -388,7 +388,7 @@ export function registerInfluencerProgrammeRoutes(app: Express, auth: RequestHan
   app.post("/api/influencer/cashout", auth, async (req: any, res) => {
     const b = req.body || {};
     let input: CashoutInput;
-    if (b.method === "bank") input = { method: "bank", details: String(b.details || "") };
+    if (b.method === "bank" || (!b.method && b.details)) input = { method: "bank", details: String(b.details || "") };
     else {
       // one click: no email in the request means "use the PayPal email I saved"
       let email = String(b.paypalEmail || "").trim();
