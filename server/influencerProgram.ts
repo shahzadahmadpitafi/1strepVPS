@@ -132,7 +132,7 @@ export async function awardInfluencerCommission(i: CommissionInput): Promise<{ a
     const comm = POOL_PCT - cust;
     const subtotal = r2(Number(i.subtotal) || 0);
     if (subtotal <= 0) return { awarded: false, reason: "empty order" };
-    const amount = r2(subtotal * comm / 100);
+    const amount = Math.min(r2(subtotal * comm / 100), r2(subtotal * POOL_PCT / 100)); // can never be more than the 25% set aside
     const name = String(i.customerName || "").trim().split(/\s+/).filter(Boolean);
     const display = name.length ? (name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0]) : "Customer";
     const ins: any = (await db.execute(sql`INSERT INTO influencer_commissions (athlete_profile_id, order_id, order_number, code, customer_pct, commission_pct, order_subtotal, customer_discount, commission_amount, customer_name, customer_key)
@@ -154,6 +154,7 @@ const STATE_SQL = sql`CASE
   WHEN o.status IN ('cancelled', 'refunded') THEN 'reversed'
   WHEN p.status = 'paid' THEN 'paid'
   WHEN c.payout_id IS NOT NULL THEN 'requested'
+  WHEN c.commission_amount > c.order_subtotal * ${POOL_PCT} / 100.0 + 0.01 THEN 'review'
   WHEN NOT COALESCE(o.is_paid, FALSE) THEN 'pending'
   WHEN o.order_date + ${COOL} > NOW() THEN 'pending'
   ELSE 'available' END`;
@@ -184,13 +185,13 @@ export const rowsFor = commissionRows;
 export const sumRows = (rows: any[]) => totals(rows);
 
 function totals(rows: any[]) {
-  const t = { pending: 0, available: 0, requested: 0, paid: 0, reversed: 0, lifetime: 0, orders: 0, sales: 0, discountGiven: 0 };
+  const t = { pending: 0, available: 0, requested: 0, paid: 0, reversed: 0, review: 0, lifetime: 0, orders: 0, sales: 0, discountGiven: 0 };
   for (const r of rows) {
     const a = Number(r.commission_amount);
     (t as any)[r.state] += a;
-    if (r.state !== "reversed") { t.lifetime += a; t.orders += 1; t.sales += Number(r.order_subtotal); t.discountGiven += Number(r.customer_discount); }
+    if (r.state !== "reversed" && r.state !== "review") { t.lifetime += a; t.orders += 1; t.sales += Number(r.order_subtotal); t.discountGiven += Number(r.customer_discount); }
   }
-  for (const k of ["pending", "available", "requested", "paid", "reversed", "lifetime", "sales", "discountGiven"]) (t as any)[k] = r2((t as any)[k]);
+  for (const k of ["pending", "available", "requested", "paid", "reversed", "review", "lifetime", "sales", "discountGiven"]) (t as any)[k] = r2((t as any)[k]);
   return t;
 }
 
@@ -217,7 +218,7 @@ export async function influencerOverview(userId: string) {
   const payouts: any[] = (await db.execute(sql`SELECT id, amount, status, method, paypal_email AS "paypalEmail", paypal_status AS "paypalStatus", paypal_message AS "paypalMessage", requested_at AS "requestedAt", processed_at AS "processedAt", reference, admin_note AS "adminNote", paid_via AS "paidVia" FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} ORDER BY id DESC LIMIT 50`)).rows as any[];
   const itemMap = await itemsForOrders(rows.map((r) => r.order_id));
   for (const po of payouts) po.orders = rows.filter((r) => r.payout_id === po.id).map((r) => ({ orderNumber: r.order_number, date: r.order_date, commission: Number(r.commission_amount), customer: r.customer_name }));
-  const customers = new Set(rows.filter((r) => r.state !== "reversed").map((r) => String(r.customer_key || r.order_number))).size;
+  const customers = new Set(rows.filter((r) => r.state !== "reversed" && r.state !== "review").map((r) => String(r.customer_key || r.order_number))).size;
   const openPayout = (payouts as any[]).find((p) => ["requested", "processing", "failed"].includes(p.status)) || null;
   const nextRelease: any = rows.filter((r) => r.state === "pending").map((r) => new Date(r.available_on).getTime()).sort((a, b) => a - b)[0];
   const pct = Number(code?.customer_discount_pct ?? DEFAULT_CUSTOMER_PCT);
@@ -260,7 +261,7 @@ export async function requestCashout(userId: string, input: CashoutInput | strin
       if (open) return { ok: false, error: "You already have a cash-out waiting to be paid." };
       const rows = (await tx.execute(sql`SELECT c.id, c.commission_amount FROM influencer_commissions c JOIN customer_orders o ON o.id = c.order_id
         WHERE c.athlete_profile_id = ${prof.id} AND c.payout_id IS NULL AND o.is_paid = TRUE AND o.status NOT IN ('cancelled','refunded')
-          AND o.order_date + ${COOL} <= NOW() FOR UPDATE OF c`)).rows as any[];
+          AND o.order_date + ${COOL} <= NOW() AND c.commission_amount <= c.order_subtotal * ${POOL_PCT} / 100.0 + 0.01 FOR UPDATE OF c`)).rows as any[];
       const amount = r2(rows.reduce((n, r) => n + Number(r.commission_amount), 0));
       if (amount < MIN_CASHOUT) return { ok: false, error: `You can cash out once £${MIN_CASHOUT} of your earnings is available. You have ${money(amount)} available.` };
       const p: any = (await tx.execute(sql`INSERT INTO influencer_payouts (athlete_profile_id, amount, status, payout_details, method, paypal_email) VALUES (${prof.id}, ${amount}, 'requested', ${d}, ${method}, ${paypalEmail}) RETURNING id`)).rows[0];

@@ -46,6 +46,8 @@ class Client {
 
 const PW = "TestPass!2345";
 const r2 = (n: number) => Math.round(n * 100) / 100;
+// makes an order look like a genuinely big one (10% off / 15% earned), so amounts stay consistent with the 25% rule
+const setAmt = async (orderIds: string[], amount: number) => { const sub = Math.round((amount / 0.15) * 100) / 100; for (const id of orderIds) await db.execute(sql`UPDATE influencer_commissions SET commission_amount = ${amount}, order_subtotal = ${sub}, customer_pct = 10, commission_pct = 15, customer_discount = ${Math.round(sub * 10) / 100} WHERE order_id = ${id}`); };
 const mkUser = async (email: string, first: string, last: string, role: string) => {
   const hash = await bcrypt.hash(PW, 10);
   const u: any = (await db.execute(sql`INSERT INTO users (email, first_name, last_name, password, role, is_verified) VALUES (${email}, ${first}, ${last}, ${hash}, ${role}, true) RETURNING id`)).rows[0];
@@ -238,7 +240,7 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   // ───────────── D. cash-out ─────────────
   const lowTry = await inf.post("/api/influencer/cashout", { method: "bank", details: "paypal@example.com" });
   check("cash-out below £100 is refused with a clear message", lowTry.status === 400 && /£100/.test(lowTry.j.error || ""), `(${lowTry.j.error})`);
-  await db.execute(sql`UPDATE influencer_commissions SET commission_amount = 70 WHERE order_id IN (${o1.o.id}, ${o2.o.id})`);
+  await setAmt([o1.o.id, o2.o.id], 70);
   ov = await getOv();
   check("with £140 available the cash-out button is on", ov.earnings.available === 140 && ov.canCashOut === true, JSON.stringify(ov.earnings));
   check("a cash-out needs payment details", (await inf.post("/api/influencer/cashout", { method: "bank", details: "" })).status === 400);
@@ -364,7 +366,7 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   // ───────────── I. one-click PayPal ─────────────
   const mint = async (amount: number) => {
     const o = await place(anon, `mk-${crypto.randomBytes(3).toString("hex")}-${tag}@example.com`);
-    await db.execute(sql`UPDATE influencer_commissions SET commission_amount = ${amount} WHERE order_id = ${o.o.id}`);
+    await setAmt([o.o.id], amount);
     await db.execute(sql`UPDATE customer_orders SET order_date = NOW() - INTERVAL '20 days' WHERE id = ${o.o.id}`);
     return o.o;
   };
@@ -530,6 +532,48 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   check("no screen, email or guide still talks about the old credits/50% rules", hits.length === 0, hits.slice(0, 4).join(" | "));
   const must = (file: string, ...needles: string[]) => { const txt = fs.readFileSync(path.join(root, file), "utf8"); return needles.every((n) => txt.includes(n)); };
   check("the public page, dashboard, FAQ, onboarding and approval email all state the same numbers (£100, 25%, 14 days)", must("client/src/pages/AthleteProgram.tsx", "£100", "25%", "14 days") && must("client/src/pages/AthleteDashboard.tsx", "program.poolPct", "program.coolingDays", "program.minCashout") && must("client/src/pages/FAQ.tsx", "£100", "25%", "14 days") && must("client/src/pages/AthleteOnboarding.tsx", "25%", "14 days", "£100") && must("server/email.ts", "£100", "25%", "14 days") && must("server/influencerProgram.ts", "POOL_PCT = 25", "MIN_CASHOUT = 100", "COOLING_DAYS = 14", "STARTER_CREDIT = 100"));
+
+  // ───────────── L. the 25% safety net and changing the split at any time ─────────────
+  const everyRow = (await getOv()).sales;
+  check("no order anywhere shows more earned than 25% of its value", everyRow.every((s: any) => s.commission <= s.orderValue * 0.25 + 0.011), JSON.stringify(everyRow.filter((s: any) => s.commission > s.orderValue * 0.25 + 0.011).slice(0, 2)));
+  const badOrder = await mint(100);
+  await db.execute(sql`UPDATE influencer_commissions SET commission_amount = 500 WHERE order_id = ${badOrder.id}`);
+  ov = await getOv();
+  const badRow = ov.sales.find((s: any) => s.orderNumber === badOrder.order_number);
+  check("an earning that is too high for its order is put 'under review', not counted", badRow?.state === "review" && ov.earnings.review >= 500 && ov.earnings.available < 500, JSON.stringify({ st: badRow?.state, rev: ov.earnings.review, av: ov.earnings.available }));
+  check("...and it is left out of 'earned so far' and the buyer count", ov.earnings.lifetime < 500 && ov.stats.orders === ov.sales.filter((s: any) => s.state !== "reversed" && s.state !== "review").length);
+  const asRev = (await admin.get(`/api/admin/influencer-sales?influencerId=${prof.id}&state=review`)).j;
+  check("admin can see what is under review, with the order", asRev.rows.length === 1 && asRev.rows[0].orderNumber === badOrder.order_number && asRev.totals.review >= 500);
+  await db.execute(sql`UPDATE influencer_payouts SET status = 'rejected' WHERE athlete_profile_id = ${prof.id} AND status IN ('requested','failed','processing')`);
+  await db.execute(sql`UPDATE influencer_commissions SET payout_id = NULL WHERE payout_id IN (SELECT id FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} AND status = 'rejected')`);
+  await mint(100);
+  const cashRev = await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const poRev = await lastPayout();
+  check("a cash-out never includes an earning that is under review", cashRev.status === 200 && Number(poRev.amount) < 500 && Number(poRev.amount) >= 100, `(cash-out £${poRev.amount})`);
+  const cashRows: any = (await db.execute(sql`SELECT count(*) n FROM influencer_commissions WHERE payout_id = ${poRev.id} AND commission_amount > order_subtotal * 0.25 + 0.01`)).rows[0];
+  check("...checked in the database too", Number(cashRows.n) === 0);
+  await resetPending();
+
+  // changing the split: any time, any number of times, never outside 1-25%
+  const splitResults: boolean[] = [];
+  for (const n of [25, 1, 15, 10, 20, 5, 10]) {
+    const rr2 = await inf.patch("/api/influencer/code", { customerPct: n });
+    const cv: any = (await db.execute(sql`SELECT value FROM coupons WHERE code = ${slug}`)).rows[0];
+    const o3 = await getOv();
+    splitResults.push(rr2.status === 200 && Number(cv.value) === n && o3.code.customerPct === n && o3.code.commissionPct === 25 - n);
+  }
+  check("the influencer can change the split again and again, and the coupon follows every time", splitResults.every(Boolean), JSON.stringify(splitResults));
+  await inf.patch("/api/influencer/code", { customerPct: 25 });
+  const o25 = await place(anon, `split25-${tag}@example.com`, { body: { coupon: { id: coupon.id, code: slug, discountAmount: +(price * 0.25).toFixed(2) } } });
+  const c25: any = await comm(o25.o.id);
+  check("at 25% off the buyer gets the full 25% and the influencer earns £0 (nothing more than the 25% is ever paid)", !!c25 && c25.customer_pct === 25 && c25.commission_pct === 0 && Number(c25.commission_amount) === 0);
+  await inf.patch("/api/influencer/code", { customerPct: 1 });
+  const o1x = await place(anon, `split1-${tag}@example.com`, { body: { coupon: { id: coupon.id, code: slug, discountAmount: +(price * 0.01).toFixed(2) } } });
+  const c1x: any = await comm(o1x.o.id);
+  check("at 1% off the influencer earns 24%, and the two always add up to 25%", !!c1x && c1x.customer_pct === 1 && c1x.commission_pct === 24 && Math.abs(Number(c1x.commission_amount) - r2(price * 0.24)) < 0.006 && Math.abs(Number(c1x.commission_amount) + Number(c1x.customer_discount) - r2(price * 0.25)) < 0.02);
+  check("the split cannot be set outside 1-25% or to a decimal / blank", (await Promise.all([0, 26, 12.5, -1, "abc", null].map((v) => inf.patch("/api/influencer/code", { customerPct: v as any })))).every((x) => x.status === 400));
+  check("another customer cannot change an influencer's split", (await shop.patch("/api/influencer/code", { customerPct: 5 })).status === 403 && (await anon.patch("/api/influencer/code", { customerPct: 5 })).status === 401);
+  await inf.patch("/api/influencer/code", { customerPct: 10 });
 
   // ───────────── G. pages ─────────────
   for (const pth of ["/athletes", "/athlete-program", "/athlete/dashboard", "/influencer-login", "/faq"]) check(`page ${pth} loads`, (await fetch(BASE + pth)).status === 200);

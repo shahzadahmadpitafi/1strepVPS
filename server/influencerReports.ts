@@ -10,7 +10,7 @@ import { rowsFor, sumRows, itemsForOrders } from "./influencerProgram";
 const csvCell = (x: any) => { const s = String(x ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = (cols: string[], rows: any[][]) => [cols.join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n");
 const day = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : "");
-const STATE_LABEL: Record<string, string> = { pending: "Pending", available: "Available", requested: "Cash-out requested", paid: "Paid", reversed: "Cancelled / refunded" };
+const STATE_LABEL: Record<string, string> = { pending: "Pending", available: "Available", requested: "Cash-out requested", paid: "Paid", reversed: "Cancelled / refunded", review: "Under review" };
 const itemsText = (items: any[]) => (items || []).map((i) => `${i.quantity} x ${i.name}${[i.size, i.color].filter(Boolean).length ? ` (${[i.size, i.color].filter(Boolean).join(", ")})` : ""}`).join("; ");
 
 /** Every influencer-code order (optionally one influencer / one state / a date range), with products and customer details for admin. */

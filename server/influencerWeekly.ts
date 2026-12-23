@@ -23,7 +23,7 @@ export const weeklyToken = (profileId: string) => crypto.createHmac("sha256", se
 const tokenOk = (profileId: string, t: string) => { try { const a = Buffer.from(weeklyToken(profileId)), b = Buffer.from(String(t || "")); return a.length === b.length && crypto.timingSafeEqual(a, b); } catch { return false; } };
 export const stopUrl = (profileId: string) => `${SITE}/api/influencer/weekly-email/stop?p=${encodeURIComponent(profileId)}&t=${weeklyToken(profileId)}`;
 
-const STATE: Record<string, string> = { pending: "Pending", available: "Available", requested: "Cash-out requested", paid: "Paid", reversed: "Cancelled" };
+const STATE: Record<string, string> = { pending: "Pending", available: "Available", requested: "Cash-out requested", paid: "Paid", reversed: "Cancelled", review: "Under review" };
 
 export interface WeeklyEmail { to: string; subject: string; html: string; text: string; stats: { orders: number; earned: number; sales: number }; skip: boolean; profileId: string }
 
@@ -34,7 +34,7 @@ export async function buildWeeklyEmail(profileId: string): Promise<WeeklyEmail |
   const o: any = await influencerOverview(p.user_id);
   if (!o) return null;
   const weekAgo = Date.now() - 7 * 864e5;
-  const week = o.sales.filter((s: any) => new Date(s.date).getTime() >= weekAgo && s.state !== "reversed");
+  const week = o.sales.filter((s: any) => new Date(s.date).getTime() >= weekAgo && s.state !== "reversed" && s.state !== "review");
   const earned = Math.round(week.reduce((n: number, s: any) => n + s.commission, 0) * 100) / 100;
   const sales = Math.round(week.reduce((n: number, s: any) => n + s.orderValue, 0) * 100) / 100;
   const e = o.earnings;

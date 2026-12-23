@@ -280,6 +280,10 @@ export default function AthleteDashboard() {
               <Slider min={1} max={program.poolPct} step={1} value={[shownPct]} onValueChange={(v) => setPct(v[0])} aria-label="Discount for your audience" data-testid="slider-pct" />
               <div className="text-right text-sm tabular-nums w-28"><span className="text-2xl font-bold">{shownPct}%</span> off</div>
             </div>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick choices">
+              <span className="text-xs text-muted-foreground mr-1">Quick pick:</span>
+              {[5, 10, 15, 20, 25].map((n) => (<Button key={n} type="button" size="sm" variant={shownPct === n ? "default" : "outline"} onClick={() => setPct(n)} data-testid={`pick-pct-${n}`}>{n}% off</Button>))}
+            </div>
             <div className="grid grid-cols-2 gap-3 text-center">
               <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">Your audience gets</div><div className="text-2xl font-bold" data-testid="text-split-customer">{shownPct}% off</div></div>
               <div className="rounded-lg border p-3" style={{ borderColor: "#10b98155" }}><div className="text-xs text-muted-foreground">You earn</div><div className="text-2xl font-bold text-emerald-400" data-testid="text-split-you">{shownComm}%</div></div>
@@ -288,9 +292,9 @@ export default function AthleteDashboard() {
               Example: on a {gbp(exampleOrder)} order your customer saves {gbp((exampleOrder * shownPct) / 100)} and you earn {gbp((exampleOrder * shownComm) / 100)}. A higher discount can win more sales. A lower one earns you more on each.</p>
             <div className="flex items-center gap-3 flex-wrap">
               <Button onClick={() => saveCode.mutate(shownPct)} disabled={!changed || saveCode.isPending} data-testid="button-save-split">
-                {saveCode.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle className="h-4 w-4 mr-2" />}Save my split
+                {saveCode.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle className="h-4 w-4 mr-2" />}{changed ? "Save my split" : "Your split is saved"}
               </Button>
-              {changed && <span className="text-xs text-muted-foreground">Applies to new orders. Earlier orders keep the split they were bought with.</span>}
+              {changed ? <span className="text-xs text-muted-foreground">Applies to new orders. Earlier orders keep the split they were bought with.</span> : <span className="text-xs text-muted-foreground" data-testid="text-split-hint">You can change this whenever you like: move the slider or tap a number, then save.</span>}
             </div>
           </CardContent>
         </Card>

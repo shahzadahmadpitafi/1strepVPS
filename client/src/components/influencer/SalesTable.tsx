@@ -5,7 +5,7 @@ export type SaleItem = { name: string; size: string | null; color: string | null
 export type SaleRow = {
   id: number; date: string; orderNumber: string; orderStatus?: string; customer: string; customerEmail?: string; influencer?: string; code?: string;
   orderValue: number; discount: number; customerPct: number; commissionPct: number; commission: number;
-  state: "pending" | "available" | "requested" | "paid" | "reversed"; availableOn?: string | null; payoutId?: number | null; paidOn?: string | null; items: SaleItem[];
+  state: "pending" | "available" | "requested" | "paid" | "reversed" | "review"; availableOn?: string | null; payoutId?: number | null; paidOn?: string | null; items: SaleItem[];
 };
 
 export const gbp = (n: number | string) => `£${Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -16,6 +16,7 @@ export const STATE: Record<SaleRow["state"], { label: string; cls: string; hint:
   available: { label: "Available", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40", hint: () => "Ready to cash out" },
   requested: { label: "Cash-out requested", cls: "bg-sky-500/15 text-sky-300 border-sky-500/40", hint: () => "Included in a cash-out that is waiting to be paid" },
   paid: { label: "Paid", cls: "bg-zinc-500/20 text-zinc-300 border-zinc-500/40", hint: () => "Paid out" },
+  review: { label: "Under review", cls: "bg-orange-500/15 text-orange-300 border-orange-500/40", hint: () => "The earning looks too high for this order, so it is on hold while we check it" },
   reversed: { label: "Cancelled", cls: "bg-red-500/15 text-red-300 border-red-500/40", hint: () => "The order was cancelled or refunded, so no commission" },
 };
 

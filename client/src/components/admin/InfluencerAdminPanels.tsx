@@ -152,7 +152,7 @@ export function AdminInfluencerSales({ influencers }: { influencers: { id: strin
         </div>
         <div className="flex flex-wrap gap-3 pt-2">
           <Select value={inf} onValueChange={setInf}><SelectTrigger className="w-56" data-testid="select-sales-influencer"><SelectValue placeholder="All influencers" /></SelectTrigger><SelectContent><SelectItem value="all">All influencers</SelectItem>{influencers.map((i) => <SelectItem key={i.id} value={i.id}>{i.first_name} {i.last_name} ({i.tracking_link})</SelectItem>)}</SelectContent></Select>
-          <Select value={state} onValueChange={setState}><SelectTrigger className="w-48" data-testid="select-sales-state"><SelectValue placeholder="Any status" /></SelectTrigger><SelectContent><SelectItem value="all">Any status</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="available">Available</SelectItem><SelectItem value="requested">Cash-out requested</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="reversed">Cancelled / refunded</SelectItem></SelectContent></Select>
+          <Select value={state} onValueChange={setState}><SelectTrigger className="w-48" data-testid="select-sales-state"><SelectValue placeholder="Any status" /></SelectTrigger><SelectContent><SelectItem value="all">Any status</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="available">Available</SelectItem><SelectItem value="requested">Cash-out requested</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="reversed">Cancelled / refunded</SelectItem><SelectItem value="review">Under review</SelectItem></SelectContent></Select>
         </div>
         {t && <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-3 text-sm">
           {[["Orders", String(t.orders)], ["Goods sold", gbp(t.sales)], ["Buyers saved", gbp(t.discountGiven)], ["Earned (all)", gbp(t.lifetime)], ["Still to pay out", gbp(t.pending + t.available + t.requested)]].map(([l, v]) => (<div key={l} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{l}</div><div className="text-lg font-bold tabular-nums">{v}</div></div>))}
@@ -188,7 +188,7 @@ export function InfluencerEarningsCard({ id }: { id: string }) {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2 pt-2 text-sm">
           {[["Orders", String(t.orders)], ["Goods sold", gbp(t.sales)], ["Earned", gbp(t.lifetime)], ["Available", gbp(t.available)], ["Paid out", gbp(t.paid)]].map(([l, v]) => (<div key={l} className="rounded-lg border p-2.5"><div className="text-xs text-muted-foreground">{l}</div><div className="font-bold tabular-nums">{v}</div></div>))}
         </div>
-        <p className="text-xs text-muted-foreground pt-1">Pending {gbp(t.pending)} · Cash-out requested {gbp(t.requested)} · Reversed (cancelled/refunded) {gbp(t.reversed)}</p>
+        <p className="text-xs text-muted-foreground pt-1">Pending {gbp(t.pending)} · Cash-out requested {gbp(t.requested)} · Reversed (cancelled/refunded) {gbp(t.reversed)}{t.review > 0 ? <span className="text-orange-400"> · Under review {gbp(t.review)}</span> : null}</p>
       </CardHeader>
       <CardContent className="space-y-6">
         <SalesTable admin rows={data.rows} empty={<p className="text-sm text-muted-foreground text-center py-4">No orders have been made with this influencer's code yet.</p>} />
