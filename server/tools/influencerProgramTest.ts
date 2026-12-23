@@ -80,11 +80,13 @@ const fakePayPal = http.createServer((req, res) => {
 // ── fake mail server: catches everything the site emails ──
 type Mail = { to: string[]; data: string; subject: string; headers: string; body: string };
 const mails: Mail[] = [];
+const qpBytes = (s: string) => Buffer.from(s.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), "latin1").toString("utf8");
 const decodeBody = (headers: string, raw: string) => {
-  if (/content-transfer-encoding:\s*quoted-printable/i.test(headers)) return raw.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  if (/content-transfer-encoding:\s*quoted-printable/i.test(headers)) return qpBytes(raw);
   if (/content-transfer-encoding:\s*base64/i.test(headers)) return Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
   return raw;
 };
+const decodeWords = (s: string) => s.replace(/(=\?utf-8\?[bq]\?[^?]*\?=)\s+(?==\?utf-8\?)/gi, "$1").replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, k, v) => (k.toLowerCase() === "b" ? Buffer.from(v, "base64").toString("utf8") : qpBytes(v.replace(/_/g, " "))));
 const mailSink = net.createServer((sock) => {
   let buf = "", inData = false, auth = 0; let cur: { to: string[]; data: string } = { to: [], data: "" };
   sock.write("220 sink ESMTP\r\n");
@@ -95,8 +97,7 @@ const mailSink = net.createServer((sock) => {
         const i = buf.indexOf("\r\n.\r\n"); if (i < 0) break;
         cur.data = buf.slice(0, i).replace(/\r\n\.\./g, "\r\n."); buf = buf.slice(i + 5); inData = false;
         const [h, ...rest] = cur.data.split("\r\n\r\n"); const body = decodeBody(h, rest.join("\r\n\r\n"));
-        const subj = /^subject:\s*(.*)$/im.exec(h.replace(/\r\n[ \t]+/g, " ")); let subject = subj ? subj[1] : "";
-        const enc = /=\?utf-8\?([bq])\?(.*?)\?=/i.exec(subject); if (enc) subject = enc[1].toLowerCase() === "b" ? Buffer.from(enc[2], "base64").toString("utf8") : enc[2].replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, (_, x) => String.fromCharCode(parseInt(x, 16)));
+        const subj = /^subject:\s*(.*)$/im.exec(h.replace(/\r\n[ \t]+/g, " ")); const subject = decodeWords(subj ? subj[1] : "");
         mails.push({ to: cur.to, data: cur.data, subject, headers: h, body }); cur = { to: [], data: "" }; sock.write("250 OK\r\n"); continue;
       }
       const j = buf.indexOf("\r\n"); if (j < 0) break; const line = buf.slice(0, j); buf = buf.slice(j + 2); const u = line.toUpperCase();
