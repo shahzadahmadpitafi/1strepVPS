@@ -133,7 +133,7 @@ export async function awardInfluencerCommission(i: CommissionInput): Promise<{ a
     const name = String(i.customerName || "").trim().split(/\s+/).filter(Boolean);
     const display = name.length ? (name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0]) : "Customer";
     const ins: any = (await db.execute(sql`INSERT INTO influencer_commissions (athlete_profile_id, order_id, order_number, code, customer_pct, commission_pct, order_subtotal, customer_discount, commission_amount, customer_name)
-      VALUES (${v.profile_id}, ${i.orderId}, ${i.orderNumber}, ${v.full_code}, ${cust}, ${comm}, ${subtotal}, ${r2(Number(i.discountAmount) || subtotal * cust / 100)}, ${amount}, ${display})
+      VALUES (${v.profile_id}, ${i.orderId}, ${i.orderNumber}, ${v.full_code}, ${cust}, ${comm}, ${subtotal}, ${r2(subtotal * cust / 100)}, ${amount}, ${display})
       ON CONFLICT (order_id) DO NOTHING RETURNING id`)).rows[0];
     if (!ins) return { awarded: false, reason: "already recorded" };
     await db.execute(sql`UPDATE influencer_discount_variants SET use_count = use_count + 1 WHERE id = ${v.id}`);
