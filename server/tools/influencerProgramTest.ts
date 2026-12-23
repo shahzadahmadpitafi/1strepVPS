@@ -313,7 +313,7 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   check("approval: no old 50% first-order code is made", !old50);
   check("approval: the welcome credit is in their history", !!np && Number(((await db.execute(sql`SELECT count(*) n FROM influencer_credit_transactions WHERE athlete_profile_id = ${np.id} AND type = 'welcome'`)).rows[0] as any).n) === 1);
   const ap2 = await admin.patch(`/api/admin/athlete-applications/${app2.id}`, { status: "approved" });
-  const np2: any = (await db.execute(sql`SELECT tracking_link FROM athlete_profiles ap JOIN users u ON u.id = ap.user_id WHERE u.email = ${`applicant2-${tag}@example.com`}`)).rows[0];
+  const np2: any = (await db.execute(sql`SELECT ap.id, tracking_link FROM athlete_profiles ap JOIN users u ON u.id = ap.user_id WHERE u.email = ${`applicant2-${tag}@example.com`}`)).rows[0];
   const promo: any = (await db.execute(sql`SELECT value FROM coupons WHERE code = ${collide}`)).rows[0];
   check("approval: a name that matches a shop coupon gets a different code and the shop coupon is untouched", ap2.status === 200 && !!np2 && np2.tracking_link !== collide && Number(promo.value) === 15, `(${np2?.tracking_link})`);
   const adminList = await admin.get("/api/admin/influencers");
@@ -497,10 +497,10 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   const stopPath = /\/api\/influencer\/weekly-email\/stop\?[^"]+/.exec(wk.html)![0].replace(/&amp;/g, "&");
   const badStop = await fetch(BASE + stopPath.replace(/t=[^&]+/, "t=wrong"));
   check("a stop link with a wrong signature does nothing", badStop.status === 400 && ((await db.execute(sql`SELECT weekly_email_optout o FROM athlete_profiles WHERE id = ${prof.id}`)).rows[0] as any).o === false);
-  const fresh = await buildWeeklyEmail(np.id);
+  const fresh = await buildWeeklyEmail(np2.id);
   check("a brand-new influencer with no sales gets a friendly first-week email, not an empty report", !!fresh && fresh.skip === false && /not had a sale yet/i.test(fresh.html));
-  await db.execute(sql`UPDATE athlete_profiles SET joined_at = NOW() - INTERVAL '90 days' WHERE id = ${np.id}`);
-  const quiet = await buildWeeklyEmail(np.id);
+  await db.execute(sql`UPDATE athlete_profiles SET joined_at = NOW() - INTERVAL '90 days' WHERE id = ${np2.id}`);
+  const quiet = await buildWeeklyEmail(np2.id);
   check("a long-standing influencer with nothing happening is skipped (no empty emails)", !!quiet && quiet.skip === true);
 
   mails.length = 0;
