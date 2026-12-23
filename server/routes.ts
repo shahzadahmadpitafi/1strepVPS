@@ -3628,6 +3628,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         hasWarehouseStock: !!warehouseStock,
       }));
       
+      // the Activity Type menu can come through blank or with a custom type: always store a clean lower-case slug (default "general")
+      productData.activityType = String(productData.activityType || "").trim().toLowerCase() || "general";
+
       const product = await storage.createProduct(productData);
       
       // Store barcode generation flag for after product is created
@@ -3909,6 +3912,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`🔧 Color images in request:`, colorImages);
       console.log(`🔧 Color hover images in request:`, colorHoverImages);
       
+      if ("activityType" in productData) productData.activityType = String(productData.activityType || "").trim().toLowerCase() || "general";
       // Sanitize numeric fields - convert empty strings to null to prevent PostgreSQL errors
       const numericFields = ['retailPrice', 'wholesalePrice', 'costPrice', 'partnerCommissionRate', 'partnerStorefrontPrice'];
       for (const field of numericFields) {
@@ -33260,6 +33264,22 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       console.log('[Startup] Content submission performance metric columns ensured.');
     } catch (err) {
       console.error('[Startup] Failed to add content submission metric columns:', err);
+    }
+  })();
+
+  // Startup migration: products.activity_type was a fixed list of 5 values, but the admin menu offers custom types (Gym, CrossFit, Casual...),
+  // so saving a product with one of those failed with "invalid input value for enum activity_type". It is plain text now.
+  (async () => {
+    try {
+      const col: any = (await db.execute(sql`SELECT data_type FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'activity_type'`)).rows[0];
+      if (col && col.data_type === 'USER-DEFINED') {
+        await db.execute(sql`ALTER TABLE products ALTER COLUMN activity_type DROP DEFAULT`);
+        await db.execute(sql`ALTER TABLE products ALTER COLUMN activity_type TYPE text USING activity_type::text`);
+        await db.execute(sql`ALTER TABLE products ALTER COLUMN activity_type SET DEFAULT 'general'`);
+        console.log('[Startup] products.activity_type is now free text (custom activity types can be saved).');
+      }
+    } catch (err) {
+      console.error('[Startup] Could not change products.activity_type to text:', err);
     }
   })();
 

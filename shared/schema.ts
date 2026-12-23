@@ -399,7 +399,7 @@ export const products = pgTable("products", {
   description: text("description"),
   detailedDescription: text("detailed_description"),
   category: text("category").notNull(),
-  activityType: activityTypeEnum("activity_type").default("general"),
+  activityType: text("activity_type").default("general"), // any slug from Admin > Activity types (gym, crossfit, casual...), not a fixed list
   gender: productGenderEnum("gender").default("unisex"), // Target gender: men, women, or unisex (both)
   sku: text("sku").notNull().unique(),
   barcodeDescriptor: text("barcode_descriptor"), // Custom barcode text/code for the product
