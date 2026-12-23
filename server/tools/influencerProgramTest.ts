@@ -404,7 +404,8 @@ const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now()
   check("admin one click: PayPal is asked to pay the exact amount to the right email, once", payNow.status === 200 && ppPosts.length === 1 && sent0.body.items[0].receiver === `pay-${tag}@example.com` && sent0.body.items[0].amount.value === Number(okPo.amount).toFixed(2) && sent0.body.items[0].amount.currency === "GBP", JSON.stringify({ s: payNow.status, j: payNow.j }));
   check("...with its own idempotency keys (request id = batch id)", sent0.headers["paypal-request-id"] === `1strep-cashout-${okPo.id}-1` && sent0.body.sender_batch_header.sender_batch_id === `1strep-cashout-${okPo.id}-1`);
   check("...and the cash-out ends up marked paid by PayPal with PayPal's reference", afterOk.status === "paid" && afterOk.paid_via === "paypal" && /^TXN-BATCH/.test(afterOk.reference || ""), JSON.stringify({ st: afterOk.status, ref: afterOk.reference }));
-  check("the influencer is emailed that it has been paid", await waitFor(() => mailsTo(infEmail).some((m) => /has been paid/i.test(m.subject) && m.body.includes(Number(okPo.amount).toFixed(2)))));
+  const paidOk = await waitFor(() => mailsTo(infEmail).some((m) => /has been paid/i.test(m.subject) && m.body.includes(Number(okPo.amount).toFixed(2))));
+  check("the influencer is emailed that it has been paid", paidOk, paidOk ? "" : JSON.stringify(mailsTo(infEmail).map((m) => m.subject)) + " amount " + okPo.amount);
   ov = await getOv();
   check("the influencer's history shows it paid via PayPal with its orders", ov.payouts[0].status === "paid" && ov.payouts[0].paidVia === "paypal" && ov.payouts[0].orders.length >= 1);
   const again3 = await admin.post(`/api/admin/influencer-payouts/${okPo.id}/paypal`);
