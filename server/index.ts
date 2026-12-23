@@ -392,6 +392,8 @@ app.use((req, res, next) => {
       const ip = await import("./influencerProgram");
       await ip.ensureInfluencerTables();
       ip.migrateToSimpleProgramme().catch((e: any) => console.error("[Influencer] migration failed:", e?.message || e));
+      (await import("./influencerPayPal")).startPayoutWatcher();
+      (await import("./influencerWeekly")).startInfluencerWeeklyScheduler();
       startVoucherScheduler();
       const { ensureKlaviyoTables } = await import("./klaviyo");
       await ensureKlaviyoTables();

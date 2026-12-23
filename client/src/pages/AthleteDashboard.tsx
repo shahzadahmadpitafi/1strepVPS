@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -9,44 +9,46 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Trophy, Copy, CheckCircle, Loader2, ShoppingBag, Instagram, Youtube, LogOut, Link2, Tag, UserCircle2, Upload,
-  MousePointerClick, Users, Receipt, Wallet, Banknote, Info, Package, Star,
+  MousePointerClick, Users, Receipt, Wallet, Banknote, Info, Package, Star, Download, Mail, ChevronDown, ChevronRight,
 } from "lucide-react";
-import { SiTiktok } from "react-icons/si";
+import { SiTiktok, SiPaypal } from "react-icons/si";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import HeaderClean from "@/components/HeaderClean";
+import SalesTable, { SaleRow, gbp, day } from "@/components/influencer/SalesTable";
 
 const GOLD = "#C9A84C";
 
-type Sale = { id: number; date: string; orderNumber: string; customer: string; orderValue: number; discount: number; customerPct: number; commissionPct: number; commission: number; state: "pending" | "available" | "requested" | "paid" | "reversed"; availableOn: string };
+type Payout = {
+  id: number; amount: string; status: string; method: string; paypalEmail: string | null; paypalStatus: string | null; paypalMessage: string | null;
+  requestedAt: string; processedAt: string | null; reference: string | null; adminNote: string | null; paidVia: string | null;
+  orders: { orderNumber: string; date: string; commission: number; customer: string }[];
+};
 type Overview = {
   program: { poolPct: number; minCashout: number; coolingDays: number; starterCredit: number };
-  profile: { id: string; firstName: string; lastName: string; email: string; sport: string; bio: string | null; instagram: string | null; tiktok: string | null; youtube: string | null; profileImageUrl: string | null; garmentDropEligible: boolean; joinedAt: string; trackingLink: string | null; linkClicks: number };
+  profile: { id: string; firstName: string; lastName: string; email: string; sport: string; bio: string | null; instagram: string | null; tiktok: string | null; youtube: string | null; profileImageUrl: string | null; garmentDropEligible: boolean; joinedAt: string; trackingLink: string | null; linkClicks: number; paypalEmail: string | null; weeklyEmail: boolean };
   code: { code: string; customerPct: number; commissionPct: number };
   credit: { balance: number; initial: number; history: { at: string; kind: string; amount: string; balanceAfter: string; note: string | null; orderNumber: string | null }[] };
   earnings: { pending: number; available: number; requested: number; paid: number; reversed: number; lifetime: number; nextReleaseAt: string | null };
   stats: { orders: number; customers: number; sales: number; discountGiven: number; linkClicks: number };
   canCashOut: boolean;
-  openPayout: { id: number; amount: string; requestedAt: string } | null;
-  sales: Sale[];
-  payouts: { id: number; amount: string; status: string; requestedAt: string; processedAt: string | null; reference: string | null; adminNote: string | null }[];
+  openPayout: Payout | null;
+  sales: SaleRow[];
+  payouts: Payout[];
 };
 
-const gbp = (n: number | string) => `£${Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
-
-const STATE: Record<Sale["state"], { label: string; cls: string; hint: (s: Sale) => string }> = {
-  pending: { label: "Pending", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40", hint: (s) => `Becomes available on ${day(s.availableOn)}` },
-  available: { label: "Available", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40", hint: () => "Ready to cash out" },
-  requested: { label: "Cash-out requested", cls: "bg-sky-500/15 text-sky-300 border-sky-500/40", hint: () => "Waiting to be paid" },
-  paid: { label: "Paid", cls: "bg-zinc-500/20 text-zinc-300 border-zinc-500/40", hint: () => "Paid to you" },
-  reversed: { label: "Cancelled", cls: "bg-red-500/15 text-red-300 border-red-500/40", hint: () => "Order was cancelled or refunded, so no commission" },
-};
+const PAYOUT_LABEL = (p: Payout) =>
+  p.status === "paid" ? { text: "Paid", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" }
+    : p.status === "rejected" ? { text: "Declined", cls: "bg-red-500/15 text-red-300 border-red-500/40" }
+    : p.status === "processing" ? { text: "Being sent by PayPal", cls: "bg-sky-500/15 text-sky-300 border-sky-500/40" }
+    : p.status === "failed" ? { text: "We are sorting it out", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" }
+    : { text: "Waiting to be paid", cls: "bg-sky-500/15 text-sky-300 border-sky-500/40" };
 
 export default function AthleteDashboard() {
   const [, navigate] = useLocation();
@@ -54,12 +56,17 @@ export default function AthleteDashboard() {
   const [pct, setPct] = useState<number | null>(null);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [showCashout, setShowCashout] = useState(false);
-  const [payDetails, setPayDetails] = useState("");
+  const [cashMethod, setCashMethod] = useState<"paypal" | "bank">("paypal");
+  const [paypalInput, setPaypalInput] = useState("");
+  const [editPaypal, setEditPaypal] = useState(false);
+  const [bankDetails, setBankDetails] = useState("");
+  const [openPayouts, setOpenPayouts] = useState<Record<number, boolean>>({});
   const [profileForm, setProfileForm] = useState({ bio: "", sport: "", instagram: "", tiktok: "", youtube: "" });
   const [profileInit, setProfileInit] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [autoOpened, setAutoOpened] = useState(false);
 
   const { data, isLoading, isError } = useQuery<Overview>({ queryKey: ["/api/influencer/overview"], retry: false });
   const { data: authUser, isLoading: loadingAuth } = useQuery<{ id: string; email: string; role: string } | null>({ queryKey: ["/api/auth/me"], retry: false });
@@ -68,29 +75,51 @@ export default function AthleteDashboard() {
   useEffect(() => {
     if (data && !profileInit) {
       setProfileForm({ bio: data.profile.bio || "", sport: data.profile.sport || "", instagram: data.profile.instagram || "", tiktok: data.profile.tiktok || "", youtube: data.profile.youtube || "" });
+      setPaypalInput(data.profile.paypalEmail || "");
       setProfileInit(true);
     }
   }, [data, profileInit]);
   useEffect(() => { if (data && pct === null) setPct(data.code.customerPct); }, [data, pct]);
+  // the weekly email's "Cash out" button lands here with ?cashout=1
+  useEffect(() => {
+    if (data && !autoOpened && new URLSearchParams(window.location.search).get("cashout") === "1") {
+      setAutoOpened(true);
+      if (data.canCashOut) { setCashMethod("paypal"); setShowCashout(true); }
+    }
+  }, [data, autoOpened]);
 
   const errText = (err: any, fallback: string) => {
     const raw = typeof err?.message === "string" ? err.message.replace(/^\d+:\s*/, "") : "";
     try { return JSON.parse(raw)?.error || raw || fallback; } catch { return raw || fallback; }
   };
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/influencer/overview"] });
 
   const saveCode = useMutation({
     mutationFn: async (v: number) => (await apiRequest("PATCH", "/api/influencer/code", { customerPct: v })).json(),
-    onSuccess: (r) => { queryClient.invalidateQueries({ queryKey: ["/api/influencer/overview"] }); toast({ title: "Saved", description: `Your audience now gets ${r.customerPct}% off and you earn ${r.commissionPct}% on every sale.` }); },
+    onSuccess: (r) => { refresh(); toast({ title: "Saved", description: `Your audience now gets ${r.customerPct}% off and you earn ${r.commissionPct}% on every sale.` }); },
+    onError: (e: any) => toast({ title: "Could not save", description: errText(e, "Please try again"), variant: "destructive" }),
+  });
+  const savePaypal = useMutation({
+    mutationFn: async (email: string) => (await apiRequest("PATCH", "/api/influencer/payment-method", { paypalEmail: email })).json(),
+    onSuccess: (r) => { refresh(); setEditPaypal(false); toast({ title: r.paypalEmail ? "PayPal email saved" : "PayPal email removed" }); },
     onError: (e: any) => toast({ title: "Could not save", description: errText(e, "Please try again"), variant: "destructive" }),
   });
   const cashout = useMutation({
-    mutationFn: async () => (await apiRequest("POST", "/api/influencer/cashout", { details: payDetails })).json(),
-    onSuccess: (r) => { queryClient.invalidateQueries({ queryKey: ["/api/influencer/overview"] }); setShowCashout(false); setPayDetails(""); toast({ title: "Cash-out requested", description: `We have your request for ${gbp(r.amount)}. We will pay you within 5 working days.` }); },
+    mutationFn: async () => {
+      const body = cashMethod === "bank" ? { method: "bank", details: bankDetails } : { method: "paypal", paypalEmail: paypalInput || data?.profile.paypalEmail || "" };
+      return (await apiRequest("POST", "/api/influencer/cashout", body)).json();
+    },
+    onSuccess: (r) => { refresh(); setShowCashout(false); setBankDetails(""); toast({ title: "Cash-out requested", description: `We have your request for ${gbp(r.amount)}. We will pay you within 5 working days and email you when it is done.` }); },
     onError: (e: any) => toast({ title: "Could not request cash-out", description: errText(e, "Please try again"), variant: "destructive" }),
+  });
+  const weekly = useMutation({
+    mutationFn: async (enabled: boolean) => (await apiRequest("PATCH", "/api/influencer/weekly-email", { enabled })).json(),
+    onSuccess: (r) => { refresh(); toast({ title: r.enabled ? "Weekly email is on" : "Weekly email is off" }); },
+    onError: () => toast({ title: "Could not change that", variant: "destructive" }),
   });
   const saveProfile = useMutation({
     mutationFn: async (f: typeof profileForm) => (await apiRequest("PATCH", "/api/athlete/profile", { bio: f.bio || null, sport: f.sport || null, instagram: f.instagram || null, tiktok: f.tiktok || null, youtube: f.youtube || null })).json(),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/influencer/overview"] }); toast({ title: "Profile saved" }); },
+    onSuccess: () => { refresh(); toast({ title: "Profile saved" }); },
     onError: () => toast({ title: "Could not save your profile", variant: "destructive" }),
   });
 
@@ -102,7 +131,7 @@ export default function AthleteDashboard() {
       const fd = new FormData(); fd.append("avatar", file);
       const r = await fetch("/api/influencer/upload-avatar", { method: "POST", body: fd }); const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      queryClient.invalidateQueries({ queryKey: ["/api/influencer/overview"] }); toast({ title: "Photo updated" });
+      refresh(); toast({ title: "Photo updated" });
     } catch (err: any) { toast({ title: "Upload failed", description: err.message || "Please try again", variant: "destructive" }); setAvatarPreview(null); }
     finally { setAvatarUploading(false); }
   };
@@ -148,6 +177,17 @@ export default function AthleteDashboard() {
   const toGo = Math.max(0, program.minCashout - earnings.available);
   const link = profile.trackingLink ? `https://1strep.com/api/track/${profile.trackingLink}` : null;
   const exampleOrder = 50;
+  const savedPaypal = profile.paypalEmail;
+  const paypalToUse = (paypalInput || savedPaypal || "").trim();
+  const open = data.openPayout;
+
+  // month by month
+  const months = Object.values(sales.reduce((m: Record<string, { key: string; label: string; orders: number; sales: number; earned: number }>, s) => {
+    if (s.state === "reversed") return m;
+    const d = new Date(s.date); const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const e = (m[key] ||= { key, label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), orders: 0, sales: 0, earned: 0 });
+    e.orders += 1; e.sales += s.orderValue; e.earned += s.commission; return m;
+  }, {})).sort((a, b) => b.key.localeCompare(a.key));
 
   return (
     <div className="min-h-screen bg-background">
@@ -194,10 +234,14 @@ export default function AthleteDashboard() {
                 <span>Requested <strong className="text-foreground">{gbp(earnings.requested)}</strong></span>
                 <span>Paid out <strong className="text-foreground">{gbp(earnings.paid)}</strong></span>
               </div>
-              {data.openPayout ? (
-                <p className="text-sm text-sky-300" data-testid="text-open-payout">Cash-out of {gbp(data.openPayout.amount)} requested on {day(data.openPayout.requestedAt)}. We'll pay you soon.</p>
+              {open ? (
+                <p className="text-sm text-sky-300" data-testid="text-open-payout">
+                  {open.status === "processing" ? `Your ${gbp(open.amount)} is being sent by PayPal now.` : `Cash-out of ${gbp(open.amount)} requested on ${day(open.requestedAt)}. We'll pay you soon.`}
+                </p>
               ) : data.canCashOut ? (
-                <Button className="w-full font-semibold" onClick={() => setShowCashout(true)} data-testid="button-cashout">Cash out {gbp(earnings.available)}</Button>
+                <Button className="w-full font-semibold" onClick={() => { setCashMethod("paypal"); setShowCashout(true); }} data-testid="button-cashout">
+                  <SiPaypal className="h-4 w-4 mr-2" />Cash out {gbp(earnings.available)}
+                </Button>
               ) : (
                 <div className="space-y-1.5 pt-1">
                   <Progress value={Math.min(100, (earnings.available / program.minCashout) * 100)} className="h-2" />
@@ -213,7 +257,7 @@ export default function AthleteDashboard() {
               <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Your code</span><Tag className="h-4 w-4 text-muted-foreground" /></div>
               <div className="flex items-center gap-2">
                 <code className="text-3xl font-bold tracking-wide" data-testid="text-active-code">{code.code}</code>
-                <Button size="icon" variant="ghost" onClick={() => copy("code", code.code)} data-testid="button-copy-active-code">{copied === "code" ? <CheckCircle className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}</Button>
+                <Button size="icon" variant="ghost" onClick={() => copy("code", code.code)} data-testid="button-copy-active-code" aria-label="Copy my code">{copied === "code" ? <CheckCircle className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}</Button>
               </div>
               <p className="text-sm">Your audience gets <strong>{code.customerPct}% off</strong>.<br />You earn <strong className="text-emerald-400">{code.commissionPct}%</strong> of every order.</p>
               {link && (
@@ -242,7 +286,7 @@ export default function AthleteDashboard() {
             </div>
             <p className="text-sm text-muted-foreground flex gap-2"><Info className="h-4 w-4 mt-0.5 shrink-0" />
               Example: on a {gbp(exampleOrder)} order your customer saves {gbp((exampleOrder * shownPct) / 100)} and you earn {gbp((exampleOrder * shownComm) / 100)}. A higher discount can win more sales. A lower one earns you more on each.</p>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <Button onClick={() => saveCode.mutate(shownPct)} disabled={!changed || saveCode.isPending} data-testid="button-save-split">
                 {saveCode.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle className="h-4 w-4 mr-2" />}Save my split
               </Button>
@@ -265,68 +309,95 @@ export default function AthleteDashboard() {
         </div>
 
         <Tabs defaultValue="sales" className="space-y-6">
-          <TabsList className="flex-wrap">
+          <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="sales" data-testid="tab-sales">Sales report</TabsTrigger>
             <TabsTrigger value="cashouts" data-testid="tab-cashouts">Cash-outs</TabsTrigger>
             <TabsTrigger value="credit" data-testid="tab-credit">My credit</TabsTrigger>
             <TabsTrigger value="profile" data-testid="tab-profile">My profile</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="sales">
+          <TabsContent value="sales" className="space-y-6">
             <Card data-testid="card-sales-report">
               <CardHeader>
-                <CardTitle>Who bought with your code</CardTitle>
-                <CardDescription>Every order made with your code. Earnings stay <em>pending</em> for {program.coolingDays} days (the return period), then become <em>available</em> to cash out. Cancelled or refunded orders don't earn.</CardDescription>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <CardTitle>Who bought with your code</CardTitle>
+                    <CardDescription className="mt-1.5">Every order made with your code. Tap an order to see the products. Earnings stay <em>pending</em> for {program.coolingDays} days (the return period), then become <em>available</em> to cash out. Cancelled or refunded orders don't earn.</CardDescription>
+                  </div>
+                  <Button variant="outline" size="sm" asChild data-testid="button-download-statement"><a href="/api/influencer/statement.csv"><Download className="h-4 w-4 mr-2" />Download statement</a></Button>
+                </div>
               </CardHeader>
               <CardContent>
-                {sales.length === 0 ? (
+                <SalesTable rows={sales} empty={
                   <div className="text-center py-10 text-muted-foreground" data-testid="sales-empty">
                     <Receipt className="h-8 w-8 mx-auto mb-3 opacity-50" />
                     <p className="font-medium text-foreground">No sales yet</p>
-                    <p className="text-sm mt-1">Share your code <strong>{code.code}</strong> or your link. Every order made with it will show up here.</p>
+                    <p className="text-sm mt-1">Share your code <strong>{code.code}</strong> or your link. Every order made with it will show up here, with the products.</p>
+                  </div>} />
+              </CardContent>
+            </Card>
+
+            {months.length > 0 && (
+              <Card data-testid="card-months">
+                <CardHeader><CardTitle>Month by month</CardTitle><CardDescription>Cancelled and refunded orders are left out.</CardDescription></CardHeader>
+                <CardContent className="overflow-x-auto">
+                  <Table><TableHeader><TableRow><TableHead>Month</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Sales</TableHead><TableHead className="text-right">You earned</TableHead></TableRow></TableHeader>
+                    <TableBody>{months.map((m) => (<TableRow key={m.key}><TableCell>{m.label}</TableCell><TableCell className="text-right tabular-nums">{m.orders}</TableCell><TableCell className="text-right tabular-nums">{gbp(m.sales)}</TableCell><TableCell className="text-right tabular-nums font-semibold">{gbp(m.earned)}</TableCell></TableRow>))}</TableBody></Table>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          <TabsContent value="cashouts" className="space-y-6">
+            <Card data-testid="card-payment-settings">
+              <CardHeader><CardTitle className="flex items-center gap-2"><SiPaypal className="h-4 w-4" />How you get paid</CardTitle><CardDescription>Save your PayPal email once and cashing out is one click. We pay within 5 working days and email you when it's done.</CardDescription></CardHeader>
+              <CardContent>
+                {savedPaypal && !editPaypal ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="text-sm">PayPal: <strong data-testid="text-saved-paypal">{savedPaypal}</strong></div>
+                    <Button size="sm" variant="outline" onClick={() => { setPaypalInput(savedPaypal); setEditPaypal(true); }}>Change</Button>
+                    <Button size="sm" variant="ghost" onClick={() => savePaypal.mutate("")}>Remove</Button>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader><TableRow>
-                        <TableHead>Date</TableHead><TableHead>Order</TableHead><TableHead>Customer</TableHead>
-                        <TableHead className="text-right">Order value</TableHead><TableHead className="text-right">They saved</TableHead><TableHead className="text-right">You earn</TableHead><TableHead>Status</TableHead>
-                      </TableRow></TableHeader>
-                      <TableBody>
-                        {sales.map((s) => (
-                          <TableRow key={s.id} data-testid={`sale-row-${s.orderNumber}`}>
-                            <TableCell className="whitespace-nowrap">{day(s.date)}</TableCell>
-                            <TableCell className="font-mono text-xs">{s.orderNumber}</TableCell>
-                            <TableCell>{s.customer}</TableCell>
-                            <TableCell className="text-right tabular-nums">{gbp(s.orderValue)}</TableCell>
-                            <TableCell className="text-right tabular-nums text-muted-foreground">{gbp(s.discount)} <span className="text-xs">({s.customerPct}%)</span></TableCell>
-                            <TableCell className="text-right tabular-nums font-semibold">{gbp(s.commission)} <span className="text-xs text-muted-foreground font-normal">({s.commissionPct}%)</span></TableCell>
-                            <TableCell title={STATE[s.state].hint(s)}><span className={`inline-block text-xs px-2 py-0.5 rounded border whitespace-nowrap ${STATE[s.state].cls}`}>{STATE[s.state].label}</span>{s.state === "pending" && <div className="text-[11px] text-muted-foreground mt-0.5">{day(s.availableOn)}</div>}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <div className="flex flex-wrap gap-2 max-w-lg">
+                    <Input type="email" placeholder="your-paypal@email.com" value={paypalInput} onChange={(e) => setPaypalInput(e.target.value)} className="flex-1 min-w-[200px]" data-testid="input-paypal-email" />
+                    <Button onClick={() => savePaypal.mutate(paypalInput.trim())} disabled={savePaypal.isPending || paypalInput.trim().length < 5} data-testid="button-save-paypal">{savePaypal.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save PayPal email"}</Button>
+                    {editPaypal && <Button variant="ghost" onClick={() => setEditPaypal(false)}>Cancel</Button>}
                   </div>
                 )}
               </CardContent>
             </Card>
-          </TabsContent>
 
-          <TabsContent value="cashouts">
             <Card data-testid="card-cashouts">
-              <CardHeader><CardTitle>Cash-outs</CardTitle><CardDescription>Ask for your earnings once {gbp(program.minCashout)} or more is available. We pay by PayPal or bank transfer, usually within 5 working days.</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Cash-out history</CardTitle><CardDescription>Every payment we've made or are making to you. Tap one to see the orders it covers.</CardDescription></CardHeader>
               <CardContent>
-                {payouts.length === 0 ? <p className="text-muted-foreground text-center py-8">No cash-outs yet.</p> : (
+                {payouts.length === 0 ? <p className="text-muted-foreground text-center py-8" data-testid="payouts-empty">No cash-outs yet. When {gbp(program.minCashout)} or more is available you can cash out here.</p> : (
                   <div className="overflow-x-auto"><Table>
-                    <TableHeader><TableRow><TableHead>Requested</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead><TableHead>Paid on</TableHead><TableHead>Reference</TableHead></TableRow></TableHeader>
-                    <TableBody>{payouts.map((p) => (
-                      <TableRow key={p.id}>
-                        <TableCell>{day(p.requestedAt)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{gbp(p.amount)}</TableCell>
-                        <TableCell><Badge variant={p.status === "paid" ? "secondary" : "outline"}>{p.status === "requested" ? "Waiting to be paid" : p.status === "paid" ? "Paid" : "Declined"}</Badge>{p.status === "rejected" && p.adminNote && <div className="text-xs text-muted-foreground mt-1">{p.adminNote}</div>}</TableCell>
-                        <TableCell>{day(p.processedAt)}</TableCell>
-                        <TableCell className="font-mono text-xs">{p.reference || ""}</TableCell>
-                      </TableRow>))}</TableBody>
+                    <TableHeader><TableRow><TableHead className="w-6" /><TableHead>Requested</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>How</TableHead><TableHead>Status</TableHead><TableHead>Paid on</TableHead><TableHead>Reference</TableHead></TableRow></TableHeader>
+                    <TableBody>{payouts.map((p) => {
+                      const lab = PAYOUT_LABEL(p); const isOpen = !!openPayouts[p.id];
+                      return (
+                        <Fragment key={p.id}>
+                          <TableRow className="cursor-pointer" onClick={() => setOpenPayouts((o) => ({ ...o, [p.id]: !o[p.id] }))} data-testid={`payout-row-${p.id}`}>
+                            <TableCell>{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</TableCell>
+                            <TableCell className="whitespace-nowrap">{day(p.requestedAt)}</TableCell>
+                            <TableCell className="text-right tabular-nums font-medium">{gbp(p.amount)}</TableCell>
+                            <TableCell>{p.method === "paypal" ? <span className="inline-flex items-center gap-1.5"><SiPaypal className="h-3 w-3" />PayPal</span> : "Bank transfer"}</TableCell>
+                            <TableCell><span className={`inline-block text-xs px-2 py-0.5 rounded border whitespace-nowrap ${lab.cls}`}>{lab.text}</span>{p.status === "rejected" && p.adminNote && <div className="text-xs text-muted-foreground mt-1">{p.adminNote}</div>}</TableCell>
+                            <TableCell className="whitespace-nowrap">{day(p.processedAt)}</TableCell>
+                            <TableCell className="font-mono text-xs">{p.reference || ""}</TableCell>
+                          </TableRow>
+                          {isOpen && (
+                            <TableRow><TableCell colSpan={7} className="bg-muted/20">
+                              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">{p.orders.length} order{p.orders.length === 1 ? "" : "s"} in this cash-out</div>
+                              {p.orders.length === 0 ? <p className="text-sm text-muted-foreground">These earnings went back to your available balance.</p> : (
+                                <div className="grid gap-1 text-sm">{p.orders.map((o) => (<div key={o.orderNumber} className="flex justify-between gap-4"><span><span className="font-mono text-xs">{o.orderNumber}</span> · {day(o.date)} · {o.customer}</span><span className="tabular-nums">{gbp(o.commission)}</span></div>))}</div>
+                              )}
+                            </TableCell></TableRow>
+                          )}
+                        </Fragment>
+                      );
+                    })}</TableBody>
                   </Table></div>
                 )}
               </CardContent>
@@ -356,6 +427,12 @@ export default function AthleteDashboard() {
           </TabsContent>
 
           <TabsContent value="profile" className="space-y-6">
+            <Card data-testid="card-weekly-email">
+              <CardContent className="pt-6 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-start gap-3"><Mail className="h-5 w-5 mt-0.5 text-muted-foreground" /><div><div className="font-medium">Weekly email</div><p className="text-sm text-muted-foreground">Every Monday we email your orders, earnings and balance, with a one-click cash-out button when you can. Emails about your cash-outs are always sent.</p></div></div>
+                <Switch checked={profile.weeklyEmail} onCheckedChange={(v) => weekly.mutate(v)} disabled={weekly.isPending} aria-label="Weekly email" data-testid="switch-weekly-email" />
+              </CardContent>
+            </Card>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <Card>
                 <CardHeader><CardTitle>Profile photo</CardTitle><CardDescription>Shown on the 1stRep influencer page</CardDescription></CardHeader>
@@ -395,15 +472,31 @@ export default function AthleteDashboard() {
 
       <Dialog open={showCashout} onOpenChange={setShowCashout}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Cash out {gbp(earnings.available)}</DialogTitle><DialogDescription>Tell us where to send it. We pay within 5 working days and email you when it's done.</DialogDescription></DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="pay-details">How should we pay you?</Label>
-            <Textarea id="pay-details" rows={4} value={payDetails} onChange={(e) => setPayDetails(e.target.value)} placeholder={"PayPal email\nor UK bank: name on account, sort code, account number"} data-testid="input-pay-details" />
-            <p className="text-xs text-muted-foreground">Only our team can see this.</p>
-          </div>
+          <DialogHeader><DialogTitle>Cash out {gbp(earnings.available)}</DialogTitle>
+            <DialogDescription>{cashMethod === "paypal" ? "We'll send it to your PayPal account. We pay within 5 working days and email you when it's done." : "We'll pay it into your bank account. We pay within 5 working days and email you when it's done."}</DialogDescription></DialogHeader>
+          {cashMethod === "paypal" ? (
+            <div className="space-y-3">
+              {savedPaypal && paypalInput.trim().toLowerCase() === savedPaypal.toLowerCase() ? (
+                <div className="rounded-lg border p-3 flex items-center gap-3"><SiPaypal className="h-5 w-5" /><div className="min-w-0"><div className="text-xs text-muted-foreground">Paying to PayPal account</div><div className="font-medium truncate" data-testid="text-cashout-paypal">{savedPaypal}</div></div></div>
+              ) : (
+                <div className="space-y-2"><Label htmlFor="cashout-paypal">Your PayPal email</Label><Input id="cashout-paypal" type="email" value={paypalInput} onChange={(e) => setPaypalInput(e.target.value)} placeholder="your-paypal@email.com" data-testid="input-cashout-paypal" /><p className="text-xs text-muted-foreground">We'll save it so next time it's one click.</p></div>
+              )}
+              {savedPaypal && paypalInput.trim().toLowerCase() === savedPaypal.toLowerCase() && <button type="button" className="text-xs underline text-muted-foreground" onClick={() => setPaypalInput("")}>Use a different PayPal email</button>}
+              <button type="button" className="block text-xs underline text-muted-foreground" onClick={() => setCashMethod("bank")} data-testid="link-use-bank">I'd rather be paid by bank transfer</button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="pay-details">Bank details</Label>
+              <Textarea id="pay-details" rows={3} value={bankDetails} onChange={(e) => setBankDetails(e.target.value)} placeholder={"Name on account\nSort code\nAccount number"} data-testid="input-pay-details" />
+              <p className="text-xs text-muted-foreground">Only our team can see this.</p>
+              <button type="button" className="block text-xs underline text-muted-foreground" onClick={() => setCashMethod("paypal")}>Pay me by PayPal instead</button>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCashout(false)}>Cancel</Button>
-            <Button onClick={() => cashout.mutate()} disabled={cashout.isPending || payDetails.trim().length < 5} data-testid="button-confirm-cashout">{cashout.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}Request cash-out</Button>
+            <Button onClick={() => cashout.mutate()} disabled={cashout.isPending || (cashMethod === "paypal" ? paypalToUse.length < 5 : bankDetails.trim().length < 5)} data-testid="button-confirm-cashout">
+              {cashout.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : cashMethod === "paypal" ? <SiPaypal className="h-4 w-4 mr-2" /> : null}Request cash-out
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

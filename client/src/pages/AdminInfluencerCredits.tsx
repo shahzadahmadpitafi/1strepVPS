@@ -56,6 +56,7 @@ import {
 } from "lucide-react";
 import { SiTiktok } from "react-icons/si";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { AdminCashouts, AdminInfluencerSales, InfluencerEarningsCard } from "@/components/admin/InfluencerAdminPanels";
 import { useToast } from "@/hooks/use-toast";
 
 const GOLD = "#C9A84C";
@@ -226,15 +227,6 @@ export default function AdminInfluencerCredits() {
   const [contentSearch, setContentSearch] = useState("");
 
   const { data: payouts = [] } = useQuery<any[]>({ queryKey: ["/api/admin/influencer-payouts"] });
-  const [payoutDialog, setPayoutDialog] = useState<{ p: any; status: "paid" | "rejected" } | null>(null);
-  const [payoutRef, setPayoutRef] = useState("");
-  const [payoutNote, setPayoutNote] = useState("");
-  const resolvePayoutMutation = useMutation({
-    mutationFn: async () => { const r = await apiRequest("PATCH", `/api/admin/influencer-payouts/${payoutDialog!.p.id}`, { status: payoutDialog!.status, reference: payoutRef || undefined, note: payoutNote || undefined }); return r.json(); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/admin/influencer-payouts"] }); queryClient.invalidateQueries({ queryKey: ["/api/admin/influencers"] }); setPayoutDialog(null); setPayoutRef(""); setPayoutNote(""); toast({ title: "Cash-out updated" }); },
-    onError: (e: any) => toast({ title: "Could not update", description: String(e?.message || "").replace(/^\d+:\s*/, ""), variant: "destructive" }),
-  });
-
   const { data: influencers = [], isLoading: loadingInfluencers } = useQuery<InfluencerSummary[]>({
     queryKey: ["/api/admin/influencers"],
   });
@@ -389,6 +381,7 @@ export default function AdminInfluencerCredits() {
       <Tabs defaultValue="influencers">
         <TabsList className="flex-wrap">
           <TabsTrigger value="influencers">All Influencers</TabsTrigger>
+          <TabsTrigger value="sales" data-testid="tab-admin-sales">Orders &amp; products</TabsTrigger>
           <TabsTrigger value="cashouts" data-testid="tab-admin-cashouts">
             Cash-outs
             {payouts.filter((p: any) => p.status === "requested").length > 0 && (
@@ -414,27 +407,10 @@ export default function AdminInfluencerCredits() {
         </TabsList>
 
         {/* CASH-OUTS TAB */}
-        <TabsContent value="cashouts" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Cash-out requests</CardTitle><CardDescription>Pay the influencer (PayPal or bank transfer using the details below), then mark it paid. Declining puts the money back in their available balance.</CardDescription></CardHeader>
-            <CardContent>
-              {payouts.length === 0 ? <p className="text-muted-foreground text-center py-8">No cash-out requests yet.</p> : (
-                <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted-foreground"><th className="py-2 pr-3">Requested</th><th className="pr-3">Influencer</th><th className="pr-3 text-right">Amount</th><th className="pr-3">Pay to</th><th className="pr-3">Status</th><th></th></tr></thead><tbody>
-                  {payouts.map((p: any) => (
-                    <tr key={p.id} className="border-t align-top" data-testid={`payout-row-${p.id}`}>
-                      <td className="py-3 pr-3 whitespace-nowrap">{new Date(p.requestedAt).toLocaleDateString("en-GB")}</td>
-                      <td className="pr-3"><div className="font-medium">{p.firstName} {p.lastName}</div><div className="text-xs text-muted-foreground">{p.email} · {p.orders} orders</div></td>
-                      <td className="pr-3 text-right font-semibold tabular-nums">£{Number(p.amount).toFixed(2)}</td>
-                      <td className="pr-3 max-w-xs whitespace-pre-wrap break-words">{p.payoutDetails}</td>
-                      <td className="pr-3">{p.status === "requested" ? <Badge className="bg-sky-600 text-white">Waiting</Badge> : p.status === "paid" ? <Badge variant="secondary">Paid{p.reference ? ` · ${p.reference}` : ""}</Badge> : <Badge variant="destructive">Declined</Badge>}</td>
-                      <td className="whitespace-nowrap">{p.status === "requested" && (<><Button size="sm" onClick={() => { setPayoutDialog({ p, status: "paid" }); setPayoutRef(""); setPayoutNote(""); }} data-testid={`button-mark-paid-${p.id}`}>Mark paid</Button> <Button size="sm" variant="outline" onClick={() => { setPayoutDialog({ p, status: "rejected" }); setPayoutRef(""); setPayoutNote(""); }}>Decline</Button></>)}</td>
-                    </tr>
-                  ))}
-                </tbody></table></div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+        <TabsContent value="cashouts" className="space-y-4"><AdminCashouts /></TabsContent>
+
+        {/* SALES TAB */}
+        <TabsContent value="sales" className="space-y-4"><AdminInfluencerSales influencers={influencers as any} /></TabsContent>
 
         {/* INFLUENCERS TAB */}
         <TabsContent value="influencers" className="space-y-4">
@@ -551,6 +527,8 @@ export default function AdminInfluencerCredits() {
                         </div>
                       </CardContent>
                     </Card>
+
+                    <InfluencerEarningsCard id={selectedInfluencer!} />
 
                     {/* Discount Variants */}
                     <Card>
@@ -982,15 +960,6 @@ export default function AdminInfluencerCredits() {
               Save Metrics
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!payoutDialog} onOpenChange={(o) => !o && setPayoutDialog(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{payoutDialog?.status === "paid" ? "Mark as paid" : "Decline cash-out"}: £{Number(payoutDialog?.p.amount || 0).toFixed(2)}</DialogTitle><DialogDescription>{payoutDialog?.status === "paid" ? "Only do this after you have sent the money. The influencer gets an email." : "The money goes back to their available balance and they are told."}</DialogDescription></DialogHeader>
-          {payoutDialog?.status === "paid" && <div className="space-y-2"><Label>Payment reference (optional)</Label><Input value={payoutRef} onChange={(e) => setPayoutRef(e.target.value)} placeholder="e.g. PayPal transaction ID" /></div>}
-          <div className="space-y-2"><Label>{payoutDialog?.status === "paid" ? "Note to influencer (optional)" : "Reason (shown to the influencer)"}</Label><Input value={payoutNote} onChange={(e) => setPayoutNote(e.target.value)} /></div>
-          <DialogFooter><Button variant="outline" onClick={() => setPayoutDialog(null)}>Cancel</Button><Button onClick={() => resolvePayoutMutation.mutate()} disabled={resolvePayoutMutation.isPending} data-testid="button-confirm-payout">{resolvePayoutMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}Confirm</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

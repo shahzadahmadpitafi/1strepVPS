@@ -8,15 +8,23 @@
  * (owner-only, partial, put back on cancel), the real admin approval flow, and that old routes are gone.
  */
 import crypto from "crypto";
+import http from "http";
+import net from "net";
+import fs from "fs";
+import path from "path";
 import bcrypt from "bcryptjs";
 import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { grantCredit, setupCode, getCredit, awardInfluencerCommission, resolvePayout, adminPayouts, influencerOverview } from "../influencerProgram";
 import { restoreCancelledOrderVouchers, voucherAccounting } from "../giftVouchers";
+import { buildWeeklyEmail, sendDueWeeklyEmails, weeklyToken } from "../influencerWeekly";
 
 const BASE = process.env.TEST_BASE || "http://127.0.0.1:5055";
 if (!/127\.0\.0\.1|localhost/.test(BASE) || /:5000\b/.test(BASE)) { console.error("Refusing to run: TEST_BASE must be the test copy, not the live site"); process.exit(3); }
 if (!/_stg\b/.test(process.env.DATABASE_URL || "")) { console.error("Refusing to run: DATABASE_URL must be the cloned test database"); process.exit(3); }
+
+if (!/127\.0\.0\.1:5099/.test(process.env.PAYPAL_API_BASE || "")) { console.error("Refusing to run: PAYPAL_API_BASE must be the fake PayPal on 127.0.0.1:5099 (no real money in tests)"); process.exit(3); }
+if (process.env.SMTP_HOST !== "127.0.0.1") { console.error("Refusing to run: SMTP_HOST must be the local mail sink"); process.exit(3); }
 
 let failed = 0; const out: string[] = [];
 const check = (name: string, ok: boolean, detail = "") => { const line = `${ok ? "PASS" : "FAIL"}  ${name} ${detail}`; out.push(line); console.log(line); if (!ok) failed++; };
@@ -44,7 +52,74 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   return u.id as string;
 };
 
+
+// ── fake PayPal (so no real money can ever move) ──
+let ppMode = "ok"; const ppPosts: any[] = []; const ppBatches: Record<string, { mode: string }> = {};
+const fakePayPal = http.createServer((req, res) => {
+  let body = ""; req.on("data", (d) => (body += d)); req.on("end", () => {
+    const send = (code: number, j: any) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
+    if (req.url === "/v1/oauth2/token") return send(200, { access_token: "fake-token", expires_in: 300 });
+    if (req.method === "POST" && req.url === "/v1/payments/payouts") {
+      const j = JSON.parse(body || "{}"); ppPosts.push({ headers: req.headers, body: j });
+      if (ppMode === "insufficient") return send(400, { name: "INSUFFICIENT_FUNDS", message: "Sender has insufficient funds", details: [{ issue: "INSUFFICIENT_FUNDS" }] });
+      if (ppMode === "unregistered") return send(400, { name: "USER_BUSINESS_ERROR", message: "Receiver is unregistered", details: [{ issue: "RECEIVER_UNREGISTERED" }] });
+      if (ppMode === "auth") return send(403, { name: "AUTHORIZATION_ERROR", message: "Authorization failed due to insufficient permissions" });
+      if (ppMode === "server") return send(500, { name: "INTERNAL_SERVICE_ERROR" });
+      const id = "BATCH-" + (ppPosts.length) + "-" + crypto.randomBytes(2).toString("hex"); ppBatches[id] = { mode: ppMode };
+      return send(201, { batch_header: { payout_batch_id: id, batch_status: "PENDING" } });
+    }
+    const m = /^\/v1\/payments\/payouts\/(.+)$/.exec(req.url || "");
+    if (req.method === "GET" && m) {
+      const b = ppBatches[m[1]]; if (!b) return send(404, { name: "RESOURCE_NOT_FOUND" });
+      const st = b.mode === "ok" ? "SUCCESS" : b.mode === "unclaimed" ? "UNCLAIMED" : b.mode === "failed" ? "FAILED" : "PENDING";
+      return send(200, { batch_header: { batch_status: st === "SUCCESS" ? "SUCCESS" : st === "FAILED" ? "DENIED" : "PROCESSING" }, items: [{ transaction_status: st, transaction_id: "TXN-" + m[1], payout_item_id: "ITEM-" + m[1], errors: st === "FAILED" ? { name: "RECEIVER_UNREGISTERED" } : undefined }] });
+    }
+    send(404, {});
+  });
+});
+// ── fake mail server: catches everything the site emails ──
+type Mail = { to: string[]; data: string; subject: string; headers: string; body: string };
+const mails: Mail[] = [];
+const decodeBody = (headers: string, raw: string) => {
+  if (/content-transfer-encoding:\s*quoted-printable/i.test(headers)) return raw.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  if (/content-transfer-encoding:\s*base64/i.test(headers)) return Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
+  return raw;
+};
+const mailSink = net.createServer((sock) => {
+  let buf = "", inData = false, auth = 0; let cur: { to: string[]; data: string } = { to: [], data: "" };
+  sock.write("220 sink ESMTP\r\n");
+  sock.on("data", (d) => {
+    buf += d.toString("utf8");
+    for (;;) {
+      if (inData) {
+        const i = buf.indexOf("\r\n.\r\n"); if (i < 0) break;
+        cur.data = buf.slice(0, i).replace(/\r\n\.\./g, "\r\n."); buf = buf.slice(i + 5); inData = false;
+        const [h, ...rest] = cur.data.split("\r\n\r\n"); const body = decodeBody(h, rest.join("\r\n\r\n"));
+        const subj = /^subject:\s*(.*)$/im.exec(h.replace(/\r\n[ \t]+/g, " ")); let subject = subj ? subj[1] : "";
+        const enc = /=\?utf-8\?([bq])\?(.*?)\?=/i.exec(subject); if (enc) subject = enc[1].toLowerCase() === "b" ? Buffer.from(enc[2], "base64").toString("utf8") : enc[2].replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, (_, x) => String.fromCharCode(parseInt(x, 16)));
+        mails.push({ to: cur.to, data: cur.data, subject, headers: h, body }); cur = { to: [], data: "" }; sock.write("250 OK\r\n"); continue;
+      }
+      const j = buf.indexOf("\r\n"); if (j < 0) break; const line = buf.slice(0, j); buf = buf.slice(j + 2); const u = line.toUpperCase();
+      if (auth === 1) { auth = 2; sock.write("334 UGFzc3dvcmQ6\r\n"); continue; }
+      if (auth === 2) { auth = 0; sock.write("235 ok\r\n"); continue; }
+      if (u.startsWith("EHLO") || u.startsWith("HELO")) sock.write("250-sink\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n");
+      else if (u.startsWith("AUTH PLAIN")) sock.write("235 ok\r\n");
+      else if (u.startsWith("AUTH LOGIN")) { auth = 1; sock.write("334 VXNlcm5hbWU6\r\n"); }
+      else if (u.startsWith("MAIL FROM")) sock.write("250 OK\r\n");
+      else if (u.startsWith("RCPT TO")) { cur.to.push(/<([^>]+)>/.exec(line)?.[1] || ""); sock.write("250 OK\r\n"); }
+      else if (u === "DATA") { inData = true; sock.write("354 go\r\n"); }
+      else if (u === "QUIT") { sock.write("221 bye\r\n"); sock.end(); }
+      else sock.write("250 OK\r\n");
+    }
+  });
+  sock.on("error", () => {});
+});
+const mailsTo = (addr: string) => mails.filter((m) => m.to.some((x) => x.toLowerCase() === addr.toLowerCase()));
+const waitFor = async (fn: () => boolean, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return fn(); };
+
 (async () => {
+  await new Promise<void>((r) => fakePayPal.listen(5099, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => mailSink.listen(5025, "127.0.0.1", () => r()));
   const tag = crypto.randomBytes(3).toString("hex");
   const infEmail = `infl-${tag}@example.com`, shopEmail = `shopper-${tag}@example.com`, adminEmail = `admin-${tag}@example.com`;
   const slug = ("ZZ" + tag).toUpperCase();
@@ -251,6 +326,208 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   check("admin cash-out list works", payList.status === 200 && Array.isArray(payList.j) && payList.j.some((p: any) => p.reference === "PP-TEST-1"));
   const adminVouchers = await admin.get("/api/admin/vouchers");
   check("influencer credit is not shown in the gift-voucher admin list", adminVouchers.status === 200 && !(adminVouchers.j.vouchers || []).some((v: any) => v.code === wallet.code));
+
+  // ───────────── H. everything is visible: products, buyers, payouts ─────────────
+  ov = await getOv();
+  const sale1 = ov.sales.find((s: any) => s.orderNumber === twins.o.order_number);
+  check("the influencer sees the products in each order (name, size, colour, quantity, price)", !!sale1 && sale1.items.length === 1 && sale1.items[0].name === variant.name && sale1.items[0].quantity === 1 && Math.abs(sale1.items[0].unitPrice - price) < 0.006 && sale1.items[0].size === variant.size, JSON.stringify(sale1?.items?.[0]));
+  check("...and the order's progress (processing / shipped / delivered)", sale1?.orderStatus === "processing");
+  const infJson = JSON.stringify(ov);
+  check("the influencer never sees a buyer's email or address", !infJson.includes(`twin-${tag}@example.com`) && !infJson.includes("1 Test Street") && !/customerEmail|customer_email/i.test(infJson));
+  const stmt = await fetch(BASE + "/api/influencer/statement.csv", { headers: { Cookie: inf.cookie, "X-Forwarded-Proto": "https" } });
+  const stmtText = await stmt.text();
+  check("the influencer can download a statement (CSV) with products", stmt.status === 200 && /text\/csv/.test(stmt.headers.get("content-type") || "") && stmtText.includes("Order value") && stmtText.includes(twins.o.order_number) && stmtText.includes(variant.name) && !stmtText.includes(`twin-${tag}@example.com`));
+  check("...and it only has their own orders", !stmtText.includes(np.tracking_link));
+  check("the statement needs a login", (await fetch(BASE + "/api/influencer/statement.csv")).status === 401);
+
+  const as = (await admin.get("/api/admin/influencer-sales")).j;
+  const arow = (as.rows || []).find((r: any) => r.orderNumber === twins.o.order_number);
+  check("admin sees every order with the buyer's name and email, the products and the influencer", !!arow && arow.customerEmail === `twin-${tag}@example.com` && arow.items[0]?.name === variant.name && arow.influencer === "Test Influencer" && arow.code === slug && !!arow.paymentMethod);
+  const asInf = (await admin.get(`/api/admin/influencer-sales?influencerId=${prof.id}`)).j;
+  check("admin can filter to one influencer", asInf.rows.length > 0 && asInf.rows.every((r: any) => r.influencerId === prof.id) && asInf.rows.length < as.rows.length);
+  const asPaid = (await admin.get(`/api/admin/influencer-sales?influencerId=${prof.id}&state=paid`)).j;
+  check("admin can filter by status (paid)", asPaid.rows.length >= 2 && asPaid.rows.every((r: any) => r.state === "paid") && asPaid.rows.every((r: any) => !!r.payoutId));
+  check("admin totals add up", Math.abs(asInf.totals.lifetime - (asInf.totals.pending + asInf.totals.available + asInf.totals.requested + asInf.totals.paid)) < 0.006);
+  const acsv = await fetch(BASE + `/api/admin/influencer-sales.csv?influencerId=${prof.id}`, { headers: { Cookie: admin.cookie, "X-Forwarded-Proto": "https" } });
+  const acsvText = await acsv.text();
+  check("admin CSV has buyer email, products, influencer and cash-out columns", acsv.status === 200 && acsvText.includes("Customer email") && acsvText.includes(`twin-${tag}@example.com`) && acsvText.includes(variant.name) && acsvText.includes("Cash-out no."));
+  check("the admin CSV and sales list need an admin login", (await fetch(BASE + "/api/admin/influencer-sales.csv")).status >= 401 && (await inf.get("/api/admin/influencer-sales")).status >= 401);
+  const ae = (await admin.get(`/api/admin/influencers/${prof.id}/earnings`)).j;
+  check("admin influencer detail has totals, every order with products and the payout history", ae.rows?.length > 0 && ae.rows[0].items && Array.isArray(ae.payouts) && ae.payouts.length >= 2 && ae.payouts.some((p: any) => p.status === "paid") && ae.payouts.some((p: any) => p.status === "rejected"));
+  const ovPay = (await getOv()).payouts;
+  const paidP = ovPay.find((p: any) => p.status === "paid");
+  check("each payout lists the orders it paid", !!paidP && paidP.orders.length === 2 && paidP.orders.every((o: any) => !!o.orderNumber && o.commission > 0));
+  const payOrders = (await admin.get(`/api/admin/influencer-payouts/${paidP.id}/orders`)).j;
+  check("admin can open a cash-out and see its orders with products", Array.isArray(payOrders) && payOrders.length === 2 && payOrders.every((o: any) => Array.isArray(o.items)));
+
+  // ───────────── I. one-click PayPal ─────────────
+  const mint = async (amount: number) => {
+    const o = await place(anon, `mk-${crypto.randomBytes(3).toString("hex")}-${tag}@example.com`);
+    await db.execute(sql`UPDATE influencer_commissions SET commission_amount = ${amount} WHERE order_id = ${o.o.id}`);
+    await db.execute(sql`UPDATE customer_orders SET order_date = NOW() - INTERVAL '20 days' WHERE id = ${o.o.id}`);
+    return o.o;
+  };
+  const lastPayout = async () => (await db.execute(sql`SELECT * FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} ORDER BY id DESC LIMIT 1`)).rows[0] as any;
+  const resetPending = async () => { await db.execute(sql`UPDATE influencer_payouts SET status = 'rejected' WHERE athlete_profile_id = ${prof.id} AND status IN ('requested','failed','processing')`); await db.execute(sql`UPDATE influencer_commissions SET payout_id = NULL WHERE payout_id IN (SELECT id FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} AND status = 'rejected')`); };
+
+  check("a bad PayPal email is refused when saving", (await inf.patch("/api/influencer/payment-method", { paypalEmail: "not-an-email" })).status === 400);
+  const svp = await inf.patch("/api/influencer/payment-method", { paypalEmail: `Pay-${tag}@Example.com ` });
+  check("the influencer can save a PayPal email (tidied to lower case)", svp.status === 200 && svp.j.paypalEmail === `pay-${tag}@example.com` && (await getOv()).profile.paypalEmail === `pay-${tag}@example.com`);
+  await mint(120);
+  mails.length = 0;
+  const cashBad = await inf.post("/api/influencer/cashout", { method: "paypal", paypalEmail: "nope" });
+  check("cashing out to an invalid PayPal email is refused", cashBad.status === 400 && /PayPal email/i.test(cashBad.j.error || ""));
+  const cashBank = await inf.post("/api/influencer/cashout", { method: "bank", details: "ab" });
+  check("a bank cash-out needs real details", cashBank.status === 400);
+  const c1p = await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const po1 = await lastPayout();
+  check("one tap cash-out uses the saved PayPal email", c1p.status === 200 && po1.method === "paypal" && po1.paypal_email === `pay-${tag}@example.com` && Number(po1.amount) >= 120 && po1.status === "requested", JSON.stringify({ s: c1p.status, e: c1p.j.error }));
+  check("the team is emailed about the request, with the PayPal address", await waitFor(() => mailsTo("info@1strep.com").some((m) => /cash-out request/i.test(m.subject) && m.body.includes(`pay-${tag}@example.com`))));
+  check("the influencer gets a confirmation email", await waitFor(() => mailsTo(infEmail).some((m) => /cash-out request/i.test(m.subject))));
+
+  // bank payouts cannot be paid through PayPal
+  await resetPending();
+  await inf.post("/api/influencer/cashout", { method: "bank", details: "Test Name, 00-00-00, 12345678" });
+  const bankPo = await lastPayout();
+  const bankTry = await admin.post(`/api/admin/influencer-payouts/${bankPo.id}/paypal`);
+  check("a bank-transfer cash-out cannot be sent through PayPal", bankTry.status === 400 && /bank/i.test(bankTry.j.error || "") && ppPosts.length === 0);
+  await resetPending();
+
+  // happy path
+  await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const okPo = await lastPayout();
+  check("PayPal pay needs an admin login", (await anon.post(`/api/admin/influencer-payouts/${okPo.id}/paypal`)).status >= 401 && (await inf.post(`/api/admin/influencer-payouts/${okPo.id}/paypal`)).status >= 401 && ppPosts.length === 0);
+  ppMode = "ok"; mails.length = 0;
+  const payNow = await admin.post(`/api/admin/influencer-payouts/${okPo.id}/paypal`);
+  const afterOk = await lastPayout();
+  const sent0 = ppPosts[0];
+  check("admin one click: PayPal is asked to pay the exact amount to the right email, once", payNow.status === 200 && ppPosts.length === 1 && sent0.body.items[0].receiver === `pay-${tag}@example.com` && sent0.body.items[0].amount.value === Number(okPo.amount).toFixed(2) && sent0.body.items[0].amount.currency === "GBP", JSON.stringify({ s: payNow.status, j: payNow.j }));
+  check("...with its own idempotency keys (request id = batch id)", sent0.headers["paypal-request-id"] === `1strep-cashout-${okPo.id}-1` && sent0.body.sender_batch_header.sender_batch_id === `1strep-cashout-${okPo.id}-1`);
+  check("...and the cash-out ends up marked paid by PayPal with PayPal's reference", afterOk.status === "paid" && afterOk.paid_via === "paypal" && /^TXN-BATCH/.test(afterOk.reference || ""), JSON.stringify({ st: afterOk.status, ref: afterOk.reference }));
+  check("the influencer is emailed that it has been paid", await waitFor(() => mailsTo(infEmail).some((m) => /has been paid/i.test(m.subject) && m.body.includes(Number(okPo.amount).toFixed(2)))));
+  ov = await getOv();
+  check("the influencer's history shows it paid via PayPal with its orders", ov.payouts[0].status === "paid" && ov.payouts[0].paidVia === "paypal" && ov.payouts[0].orders.length >= 1);
+  const again3 = await admin.post(`/api/admin/influencer-payouts/${okPo.id}/paypal`);
+  check("a paid cash-out cannot be paid again", again3.status === 400 && ppPosts.length === 1);
+
+  // double click race
+  await mint(130);
+  await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const racePo = await lastPayout();
+  ppPosts.length = 0; ppMode = "pending";
+  const rr = await Promise.all(Array.from({ length: 5 }, () => admin.post(`/api/admin/influencer-payouts/${racePo.id}/paypal`)));
+  check("five admin clicks at once send exactly one payment to PayPal", ppPosts.length === 1 && rr.filter((x) => x.status === 200 || x.status === 202).length === 1, `(PayPal got ${ppPosts.length}; ok ${rr.filter((x) => x.status === 200 || x.status === 202).length})`);
+  let racePo2 = await lastPayout();
+  check("while PayPal is still working it shows as 'with PayPal', not paid", racePo2.status === "processing" && !!racePo2.paypal_batch_id);
+  const chk1 = await admin.post(`/api/admin/influencer-payouts/${racePo.id}/refresh`);
+  check("checking PayPal while it is pending changes nothing", chk1.j.status === "processing");
+  check("a payment with PayPal cannot be declined", (await admin.patch(`/api/admin/influencer-payouts/${racePo.id}`, { status: "rejected" })).status === 400);
+  ppBatches[racePo2.paypal_batch_id].mode = "ok";
+  const chk2 = await admin.post(`/api/admin/influencer-payouts/${racePo.id}/refresh`);
+  check("once PayPal confirms, checking marks it paid", chk2.j.status === "paid" && (await lastPayout()).status === "paid");
+
+  // PayPal refuses (no money moved): can retry
+  await mint(110);
+  await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const failPo = await lastPayout();
+  ppPosts.length = 0; ppMode = "insufficient";
+  const fp = await admin.post(`/api/admin/influencer-payouts/${failPo.id}/paypal`);
+  const failRow = await lastPayout();
+  check("PayPal says no funds: nothing is marked paid and the reason is clear", fp.status === 400 && failRow.status === "failed" && /enough money/i.test(failRow.paypal_message || ""), failRow.paypal_message);
+  ov = await getOv();
+  check("the influencer still sees it as open (cannot start another) and is not told 'paid'", ov.openPayout?.status === "failed" && ov.canCashOut === false && ov.earnings.paid > 0 && ov.sales.filter((s: any) => s.payoutId === failPo.id).every((s: any) => s.state === "requested"));
+  ppMode = "unregistered";
+  const fp2 = await admin.post(`/api/admin/influencer-payouts/${failPo.id}/paypal`);
+  check("a PayPal email problem is explained and it can still be retried", fp2.status === 400 && /email address/i.test((await lastPayout()).paypal_message || "") && (await lastPayout()).status === "failed");
+  ppMode = "auth";
+  await admin.post(`/api/admin/influencer-payouts/${failPo.id}/paypal`);
+  check("a PayPal permission problem is explained", /not allowed to send payouts/i.test((await lastPayout()).paypal_message || ""));
+  ppMode = "ok"; ppPosts.length = 0;
+  const retry = await admin.post(`/api/admin/influencer-payouts/${failPo.id}/paypal`);
+  const retried = await lastPayout();
+  check("after fixing the problem the retry works with a new attempt number and pays once", retry.status === 200 && retried.status === "paid" && ppPosts.length === 1 && ppPosts[0].body.sender_batch_header.sender_batch_id === `1strep-cashout-${failPo.id}-4`, ppPosts[0]?.body?.sender_batch_header?.sender_batch_id);
+
+  // PayPal down: we cannot tell, so we must not retry blindly
+  await mint(105);
+  await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const unkPo = await lastPayout();
+  ppPosts.length = 0; ppMode = "server";
+  const up = await admin.post(`/api/admin/influencer-payouts/${unkPo.id}/paypal`);
+  const unkRow = await lastPayout();
+  check("if PayPal does not answer properly it stays 'with PayPal' and says to check", up.status === 202 && unkRow.status === "processing" && !unkRow.paypal_batch_id && /check PayPal/i.test(unkRow.paypal_message || ""));
+  ppMode = "ok";
+  const blind = await admin.post(`/api/admin/influencer-payouts/${unkPo.id}/paypal`);
+  check("...and a second click is blocked so money cannot be sent twice", blind.status === 400 && ppPosts.length === 1);
+  check("...it cannot be declined either", (await admin.patch(`/api/admin/influencer-payouts/${unkPo.id}`, { status: "rejected" })).status === 400);
+  const rel = await admin.post(`/api/admin/influencer-payouts/${unkPo.id}/release`);
+  check("admin can confirm 'PayPal did not send it' to allow a retry", rel.status === 200 && (await lastPayout()).status === "failed");
+  ppPosts.length = 0;
+  const retry2 = await admin.post(`/api/admin/influencer-payouts/${unkPo.id}/paypal`);
+  check("then the retry goes through", retry2.status === 200 && (await lastPayout()).status === "paid" && ppPosts.length === 1);
+  check("a payment that has a PayPal reference cannot be 'released' for a retry", (await admin.post(`/api/admin/influencer-payouts/${unkPo.id}/release`)).status === 400);
+
+  // unclaimed (no PayPal account for that email yet)
+  await mint(100);
+  await inf.post("/api/influencer/cashout", { method: "paypal" });
+  const uncPo = await lastPayout(); ppMode = "unclaimed";
+  await admin.post(`/api/admin/influencer-payouts/${uncPo.id}/paypal`);
+  const uncRow = await lastPayout();
+  check("an unclaimed PayPal payment waits and says why", uncRow.status === "processing" && /waiting to be claimed/i.test(uncRow.paypal_message || ""));
+  const manualPaid = await admin.patch(`/api/admin/influencer-payouts/${uncPo.id}`, { status: "paid", reference: "checked in PayPal" });
+  check("admin can still mark it paid by hand once they have checked PayPal", manualPaid.status === 200 && (await lastPayout()).paid_via === "manual");
+  ppMode = "ok";
+
+  // ───────────── J. weekly email ─────────────
+  await db.execute(sql`UPDATE athlete_profiles SET weekly_email_optout = FALSE WHERE id = ${prof.id}`);
+  const hot = await db.execute(sql`INSERT INTO customer_order_items (order_id, product_name, size, color, quantity, unit_price, total_price) VALUES (${twins.o.id}, ${"Tee <script>alert(1)</script> & Co"}, 'L', 'Black', 2, 10, 20) RETURNING id`);
+  await mint(150);
+  const wk = (await buildWeeklyEmail(prof.id))!;
+  check("the weekly email is built for the influencer with the right subject and address", !!wk && wk.to === infEmail && /Your 1stRep week: \d+ orders?, £/.test(wk.subject), wk?.subject);
+  check("...it lists this week's orders with products and what was earned", wk.html.includes(twins.o.order_number) && wk.html.includes(variant.name) && wk.html.includes("Order") === true && wk.stats.orders >= 3 && wk.stats.earned > 0);
+  check("...product names are escaped (no HTML injection)", !wk.html.includes("<script>alert(1)") && wk.html.includes("&lt;script&gt;"));
+  check("...it shows balances and the one-click cash-out when £100+ is available", wk.html.includes("Available to cash out") && wk.html.includes("Cash out £") && wk.html.includes("cashout=1") && wk.html.includes("to PayPal"));
+  check("...it has a working stop link and the dashboard link", wk.html.includes("/api/influencer/weekly-email/stop?p=" + prof.id) && wk.html.includes("/athlete/dashboard") && wk.text.includes("Stop these emails"));
+  const stopPath = /\/api\/influencer\/weekly-email\/stop\?[^"]+/.exec(wk.html)![0].replace(/&amp;/g, "&");
+  const badStop = await fetch(BASE + stopPath.replace(/t=[^&]+/, "t=wrong"));
+  check("a stop link with a wrong signature does nothing", badStop.status === 400 && ((await db.execute(sql`SELECT weekly_email_optout o FROM athlete_profiles WHERE id = ${prof.id}`)).rows[0] as any).o === false);
+  const fresh = await buildWeeklyEmail(np.id);
+  check("a brand-new influencer with no sales gets a friendly first-week email, not an empty report", !!fresh && fresh.skip === false && /not had a sale yet/i.test(fresh.html));
+  await db.execute(sql`UPDATE athlete_profiles SET joined_at = NOW() - INTERVAL '90 days' WHERE id = ${np.id}`);
+  const quiet = await buildWeeklyEmail(np.id);
+  check("a long-standing influencer with nothing happening is skipped (no empty emails)", !!quiet && quiet.skip === true);
+
+  mails.length = 0;
+  await db.execute(sql`UPDATE athlete_profiles SET last_weekly_email_at = NULL`);
+  await db.execute(sql`UPDATE athlete_profiles SET weekly_email_optout = TRUE WHERE id <> ${prof.id}`);
+  const runA = await sendDueWeeklyEmails();
+  check("the Monday run emails the people who are due", runA.sent === 1 && await waitFor(() => mailsTo(infEmail).some((m) => /Your 1stRep week/.test(m.subject))), JSON.stringify(runA));
+  const wm = mailsTo(infEmail).find((m) => /Your 1stRep week/.test(m.subject))!;
+  check("...the delivered email has a List-Unsubscribe header and the order inside", !!wm && /List-Unsubscribe:\s*<https:\/\/1strep\.com\/api\/influencer\/weekly-email\/stop/i.test(wm.headers) && wm.body.includes(twins.o.order_number));
+  const runB = await sendDueWeeklyEmails();
+  check("running it again straight away sends nobody a second one", runB.sent === 0 && runB.skipped === 0 && runB.failed === 0, JSON.stringify(runB));
+  check("people who switched it off are not emailed", mailsTo(`applicant-${tag}@example.com`).length === 0);
+  const stopOk = await fetch(BASE + stopPath);
+  check("the one-click stop link switches the weekly email off", stopOk.status === 200 && /No more weekly emails/.test(await stopOk.text()) && ((await db.execute(sql`SELECT weekly_email_optout o FROM athlete_profiles WHERE id = ${prof.id}`)).rows[0] as any).o === true);
+  await db.execute(sql`UPDATE athlete_profiles SET last_weekly_email_at = NULL WHERE id = ${prof.id}`);
+  mails.length = 0;
+  const runC = await sendDueWeeklyEmails();
+  check("...and after that they are not emailed", runC.sent === 0 && mailsTo(infEmail).length === 0);
+  const tg = await inf.patch("/api/influencer/weekly-email", { enabled: true });
+  check("they can switch it back on in their dashboard", tg.status === 200 && (await getOv()).profile.weeklyEmail === true);
+  const prevHtml = await admin.get(`/api/admin/influencers/${prof.id}/weekly-email-preview`);
+  check("admin can preview exactly what an influencer would get", prevHtml.status === 200 && /Your balance/.test(prevHtml.text) && prevHtml.text.includes("subject:"));
+  check("preview and test-send need admin", (await inf.get(`/api/admin/influencers/${prof.id}/weekly-email-preview`)).status >= 401);
+
+  // ───────────── K. wording: no stale rules anywhere in the code ─────────────
+  const root = process.cwd();
+  const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? (d.name === "node_modules" || d.name === "tools" ? [] : walk(path.join(dir, d.name))) : /\.(tsx?|md)$/.test(d.name) ? [path.join(dir, d.name)] : []);
+  const files = [...walk(path.join(root, "client", "src")), ...walk(path.join(root, "server"))];
+  const stale = [/100 welcome credits/i, /£150 welcome/i, /Credits Per (Approved )?Post/i, /earn (store )?credits? for every (approved )?(post|piece)/i, /50% off your first order/i, /personal 50%/i, /Content Credits \(£25/i, /100 credits = £/i];
+  const hits: string[] = [];
+  for (const f of files) { const txt = fs.readFileSync(f, "utf8"); for (const re of stale) if (re.test(txt)) hits.push(path.relative(root, f) + " -> " + re); }
+  check("no screen, email or guide still talks about the old credits/50% rules", hits.length === 0, hits.slice(0, 4).join(" | "));
+  const must = (file: string, ...needles: string[]) => { const txt = fs.readFileSync(path.join(root, file), "utf8"); return needles.every((n) => txt.includes(n)); };
+  check("the public page, dashboard, FAQ, onboarding and approval email all state the same numbers (£100, 25%, 14 days)", must("client/src/pages/AthleteProgram.tsx", "£100", "25%", "14 days") && must("client/src/pages/AthleteDashboard.tsx", "program.poolPct", "program.coolingDays", "program.minCashout") && must("client/src/pages/FAQ.tsx", "£100", "25%", "14 days") && must("client/src/pages/AthleteOnboarding.tsx", "25%", "14 days", "£100") && must("server/email.ts", "£100", "25%", "14 days") && must("server/influencerProgram.ts", "POOL_PCT = 25", "MIN_CASHOUT = 100", "COOLING_DAYS = 14", "STARTER_CREDIT = 100"));
 
   // ───────────── G. pages ─────────────
   for (const pth of ["/athletes", "/athlete-program", "/athlete/dashboard", "/influencer-login", "/faq"]) check(`page ${pth} loads`, (await fetch(BASE + pth)).status === 200);

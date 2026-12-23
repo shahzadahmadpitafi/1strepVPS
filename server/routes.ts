@@ -14,6 +14,9 @@ import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth
 import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
 import { registerKlaviyoRoutes } from "./klaviyo";
+import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
+import { registerInfluencerReportRoutes } from "./influencerReports";
+import { registerInfluencerWeeklyRoutes } from "./influencerWeekly";
 import { awardInfluencerCommission, registerInfluencerProgrammeRoutes, grantCredit, setupCode, STARTER_CREDIT, DEFAULT_CUSTOMER_PCT, earningsForMany, getCredit, adminAdjustBalance as adminAdjustCredit } from "./influencerProgram";
 import { registerVoucherRoutes } from "./giftVouchers";
 import { 
@@ -22968,6 +22971,9 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
   registerKlaviyoRoutes(app, requireAuth, requireAdmin);
   registerInfluencerProgrammeRoutes(app, requireAuth, requireAdmin);
+  registerInfluencerPayPalRoutes(app, requireAuth, requireAdmin);
+  registerInfluencerReportRoutes(app, requireAuth, requireAdmin);
+  registerInfluencerWeeklyRoutes(app, requireAuth, requireAdmin);
   registerVoucherRoutes(app, requireAuth, requireAdmin);
 
   // ---- Add Stock requests from other members: Dennis checks the amount and approves (see stockGuard.ts) ----

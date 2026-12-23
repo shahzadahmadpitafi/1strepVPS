@@ -40,6 +40,8 @@ export async function ensureInfluencerTables() {
     id SERIAL PRIMARY KEY, athlete_profile_id TEXT NOT NULL, amount NUMERIC(10,2) NOT NULL, status TEXT NOT NULL DEFAULT 'requested',
     payout_details TEXT, requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), processed_at TIMESTAMPTZ, processed_by TEXT, reference TEXT, admin_note TEXT)`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS influencer_payouts_profile_idx ON influencer_payouts (athlete_profile_id)`);
+  for (const col of ["method TEXT NOT NULL DEFAULT 'bank'", "paypal_email TEXT", "paypal_batch_id TEXT", "paypal_status TEXT", "paypal_message TEXT", "attempts INT NOT NULL DEFAULT 0", "paid_via TEXT"]) await db.execute(sql.raw(`ALTER TABLE influencer_payouts ADD COLUMN IF NOT EXISTS ${col}`));
+  for (const col of ["paypal_email TEXT", "weekly_email_optout BOOLEAN NOT NULL DEFAULT FALSE", "last_weekly_email_at TIMESTAMPTZ"]) await db.execute(sql.raw(`ALTER TABLE athlete_profiles ADD COLUMN IF NOT EXISTS ${col}`));
   await db.execute(sql`ALTER TABLE gift_vouchers ADD COLUMN IF NOT EXISTS owner_user_id TEXT`);
   await db.execute(sql`ALTER TABLE gift_vouchers ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'gift'`);
   await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS gift_vouchers_one_influencer_credit ON gift_vouchers (owner_user_id) WHERE kind = 'influencer'`);
@@ -161,10 +163,25 @@ async function commissionRows(profileIds: string[] | string) {
   if (!ids.length) return [];
   const list = sql.join(ids.map((x) => sql`${x}`), sql`, `);
   return (await db.execute(sql`SELECT c.id, c.athlete_profile_id, c.customer_key, c.order_number, c.code, c.customer_pct, c.commission_pct, c.order_subtotal, c.customer_discount, c.commission_amount, c.customer_name, c.payout_id, c.created_at,
+      c.order_id, o.status AS order_status, o.payment_method, o.customer_email, o.customer_first_name, o.customer_last_name, o.total_amount, o.shipping_cost,
+      p.status AS payout_status, p.processed_at AS payout_paid_at,
       o.order_date, (o.order_date + ${COOL}) AS available_on, ${STATE_SQL} AS state
     FROM influencer_commissions c JOIN customer_orders o ON o.id = c.order_id LEFT JOIN influencer_payouts p ON p.id = c.payout_id
     WHERE c.athlete_profile_id IN (${list}) ORDER BY c.created_at DESC`)).rows as any[];
 }
+
+/** The products in each order (name, size, colour, quantity, prices). */
+export async function itemsForOrders(orderIds: string[]): Promise<Record<string, any[]>> {
+  const out: Record<string, any[]> = {};
+  if (!orderIds.length) return out;
+  const list = sql.join(orderIds.map((x) => sql`${x}`), sql`, `);
+  const rows = (await db.execute(sql`SELECT order_id, product_name, size, color, quantity, unit_price, total_price, image_url, sku FROM customer_order_items WHERE order_id IN (${list}) ORDER BY product_name`)).rows as any[];
+  for (const r of rows) (out[r.order_id] ||= []).push({ name: r.product_name, size: r.size || null, color: r.color || null, quantity: Number(r.quantity), unitPrice: Number(r.unit_price), total: Number(r.total_price), image: r.image_url || null, sku: r.sku || null });
+  return out;
+}
+
+export const rowsFor = commissionRows;
+export const sumRows = (rows: any[]) => totals(rows);
 
 function totals(rows: any[]) {
   const t = { pending: 0, available: 0, requested: 0, paid: 0, reversed: 0, lifetime: 0, orders: 0, sales: 0, discountGiven: 0 };
@@ -197,54 +214,69 @@ export async function influencerOverview(userId: string) {
   const credit = await getCredit(userId);
   const creditHistory = credit ? (await db.execute(sql`SELECT r.created_at AS at, r.kind, r.amount, r.balance_after AS "balanceAfter", r.note, o.order_number AS "orderNumber"
     FROM gift_voucher_redemptions r LEFT JOIN customer_orders o ON o.id = r.order_id WHERE r.voucher_id = ${credit.id} ORDER BY r.id DESC LIMIT 30`)).rows : [];
-  const payouts = (await db.execute(sql`SELECT id, amount, status, requested_at AS "requestedAt", processed_at AS "processedAt", reference, admin_note AS "adminNote" FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} ORDER BY id DESC LIMIT 30`)).rows;
+  const payouts: any[] = (await db.execute(sql`SELECT id, amount, status, method, paypal_email AS "paypalEmail", paypal_status AS "paypalStatus", paypal_message AS "paypalMessage", requested_at AS "requestedAt", processed_at AS "processedAt", reference, admin_note AS "adminNote", paid_via AS "paidVia" FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} ORDER BY id DESC LIMIT 50`)).rows as any[];
+  const itemMap = await itemsForOrders(rows.map((r) => r.order_id));
+  for (const po of payouts) po.orders = rows.filter((r) => r.payout_id === po.id).map((r) => ({ orderNumber: r.order_number, date: r.order_date, commission: Number(r.commission_amount), customer: r.customer_name }));
   const customers = new Set(rows.filter((r) => r.state !== "reversed").map((r) => String(r.customer_key || r.order_number))).size;
-  const openPayout = (payouts as any[]).find((p) => p.status === "requested") || null;
+  const openPayout = (payouts as any[]).find((p) => ["requested", "processing", "failed"].includes(p.status)) || null;
   const nextRelease: any = rows.filter((r) => r.state === "pending").map((r) => new Date(r.available_on).getTime()).sort((a, b) => a - b)[0];
   const pct = Number(code?.customer_discount_pct ?? DEFAULT_CUSTOMER_PCT);
   return {
     program: { poolPct: POOL_PCT, minCashout: MIN_CASHOUT, coolingDays: COOLING_DAYS, starterCredit: STARTER_CREDIT },
-    profile: { id: prof.id, firstName: prof.first_name, lastName: prof.last_name, email: prof.email, sport: prof.sport, bio: prof.bio, instagram: prof.instagram, tiktok: prof.tiktok, youtube: prof.youtube, profileImageUrl: prof.profile_image_url, garmentDropEligible: !!prof.garment_drop_eligible, joinedAt: prof.joined_at, trackingLink: prof.tracking_link, linkClicks: Number(prof.tracking_link_clicks) || 0 },
+    profile: { id: prof.id, firstName: prof.first_name, lastName: prof.last_name, email: prof.email, sport: prof.sport, bio: prof.bio, instagram: prof.instagram, tiktok: prof.tiktok, youtube: prof.youtube, profileImageUrl: prof.profile_image_url, garmentDropEligible: !!prof.garment_drop_eligible, joinedAt: prof.joined_at, trackingLink: prof.tracking_link, linkClicks: Number(prof.tracking_link_clicks) || 0, paypalEmail: prof.paypal_email || null, weeklyEmail: !prof.weekly_email_optout },
     code: { code: code?.full_code || prof.tracking_link, customerPct: pct, commissionPct: POOL_PCT - pct },
     credit: credit ? { balance: credit.balance, initial: credit.initial, history: creditHistory } : { balance: 0, initial: 0, history: [] },
     earnings: { ...t, nextReleaseAt: nextRelease ? new Date(nextRelease).toISOString() : null },
     stats: { orders: t.orders, customers, sales: t.sales, discountGiven: t.discountGiven, linkClicks: Number(prof.tracking_link_clicks) || 0 },
     canCashOut: t.available >= MIN_CASHOUT && !openPayout,
     openPayout,
-    sales: rows.map((r) => ({ id: r.id, date: r.order_date, orderNumber: r.order_number, customer: r.customer_name, orderValue: Number(r.order_subtotal), discount: Number(r.customer_discount), customerPct: r.customer_pct, commissionPct: r.commission_pct, commission: Number(r.commission_amount), state: r.state, availableOn: r.available_on })),
+    sales: rows.map((r) => ({ id: r.id, date: r.order_date, orderNumber: r.order_number, orderStatus: r.order_status, payoutId: r.payout_id, paidOn: r.payout_status === "paid" ? r.payout_paid_at : null, items: itemMap[r.order_id] || [], customer: r.customer_name, orderValue: Number(r.order_subtotal), discount: Number(r.customer_discount), customerPct: r.customer_pct, commissionPct: r.commission_pct, commission: Number(r.commission_amount), state: r.state, availableOn: r.available_on })),
     payouts,
   };
 }
 
 // ───────────────────────────── cash-out ─────────────────────────────
 
-export async function requestCashout(userId: string, details: string): Promise<{ ok: boolean; error?: string; amount?: number; payoutId?: number; profileName?: string; email?: string }> {
-  const d = String(details || "").trim();
-  if (d.length < 5) return { ok: false, error: "Please tell us how to pay you (PayPal email, or bank name, sort code and account number)." };
-  if (d.length > 600) return { ok: false, error: "That is too long. Please keep it short." };
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export type CashoutInput = { method: "paypal" | "bank"; paypalEmail?: string; details?: string };
+
+export async function requestCashout(userId: string, input: CashoutInput | string): Promise<{ ok: boolean; error?: string; amount?: number; payoutId?: number; profileName?: string; email?: string; method?: string; destination?: string }> {
+  const inp: CashoutInput = typeof input === "string" ? { method: "bank", details: input } : input;
+  const method = inp.method === "paypal" ? "paypal" : "bank";
+  let paypalEmail: string | null = null, d = String(inp.details || "").trim();
+  if (method === "paypal") {
+    paypalEmail = String(inp.paypalEmail || "").trim().toLowerCase();
+    if (!EMAIL_OK.test(paypalEmail) || paypalEmail.length > 120) return { ok: false, error: "Please give a valid PayPal email address." };
+    d = `PayPal: ${paypalEmail}`;
+  } else {
+    if (d.length < 5) return { ok: false, error: "Please tell us how to pay you (bank name on account, sort code and account number)." };
+    if (d.length > 600) return { ok: false, error: "That is too long. Please keep it short." };
+  }
   try {
     return await db.transaction(async (tx) => {
       const prof: any = (await tx.execute(sql`SELECT ap.id, u.first_name, u.last_name, u.email FROM athlete_profiles ap JOIN users u ON u.id = ap.user_id WHERE ap.user_id = ${userId} AND ap.is_active = TRUE FOR UPDATE OF ap`)).rows[0];
       if (!prof) return { ok: false, error: "Influencer account not found" };
-      const open: any = (await tx.execute(sql`SELECT id FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} AND status = 'requested'`)).rows[0];
+      const open: any = (await tx.execute(sql`SELECT id FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} AND status IN ('requested','processing','failed')`)).rows[0];
       if (open) return { ok: false, error: "You already have a cash-out waiting to be paid." };
       const rows = (await tx.execute(sql`SELECT c.id, c.commission_amount FROM influencer_commissions c JOIN customer_orders o ON o.id = c.order_id
         WHERE c.athlete_profile_id = ${prof.id} AND c.payout_id IS NULL AND o.is_paid = TRUE AND o.status NOT IN ('cancelled','refunded')
           AND o.order_date + ${COOL} <= NOW() FOR UPDATE OF c`)).rows as any[];
       const amount = r2(rows.reduce((n, r) => n + Number(r.commission_amount), 0));
       if (amount < MIN_CASHOUT) return { ok: false, error: `You can cash out once £${MIN_CASHOUT} of your earnings is available. You have ${money(amount)} available.` };
-      const p: any = (await tx.execute(sql`INSERT INTO influencer_payouts (athlete_profile_id, amount, status, payout_details) VALUES (${prof.id}, ${amount}, 'requested', ${d}) RETURNING id`)).rows[0];
+      const p: any = (await tx.execute(sql`INSERT INTO influencer_payouts (athlete_profile_id, amount, status, payout_details, method, paypal_email) VALUES (${prof.id}, ${amount}, 'requested', ${d}, ${method}, ${paypalEmail}) RETURNING id`)).rows[0];
       for (const r of rows) await tx.execute(sql`UPDATE influencer_commissions SET payout_id = ${p.id} WHERE id = ${r.id} AND payout_id IS NULL`);
-      return { ok: true, amount, payoutId: p.id as number, profileName: `${prof.first_name || ""} ${prof.last_name || ""}`.trim(), email: prof.email as string };
+      if (paypalEmail) await tx.execute(sql`UPDATE athlete_profiles SET paypal_email = ${paypalEmail} WHERE id = ${prof.id}`);
+      return { ok: true, amount, payoutId: p.id as number, profileName: `${prof.first_name || ""} ${prof.last_name || ""}`.trim(), email: prof.email as string, method, destination: d };
     });
   } catch (e: any) { console.error("[Influencer] cashout failed:", e?.message || e); return { ok: false, error: "Something went wrong. Please try again." }; }
 }
 
 export async function adminPayouts() {
-  return (await db.execute(sql`SELECT p.id, p.amount, p.status, p.payout_details AS "payoutDetails", p.requested_at AS "requestedAt", p.processed_at AS "processedAt", p.reference, p.admin_note AS "adminNote",
+  return (await db.execute(sql`SELECT p.id, p.amount, p.status, p.method, p.payout_details AS "payoutDetails", p.paypal_email AS "paypalEmail", p.paypal_batch_id AS "paypalBatchId", p.paypal_status AS "paypalStatus", p.paypal_message AS "paypalMessage", p.attempts, p.paid_via AS "paidVia",
+      p.requested_at AS "requestedAt", p.processed_at AS "processedAt", p.reference, p.admin_note AS "adminNote", p.athlete_profile_id AS "profileId",
       u.first_name AS "firstName", u.last_name AS "lastName", u.email, ap.tracking_link AS code,
       (SELECT COUNT(*) FROM influencer_commissions c WHERE c.payout_id = p.id)::int AS orders
-    FROM influencer_payouts p JOIN athlete_profiles ap ON ap.id = p.athlete_profile_id JOIN users u ON u.id = ap.user_id ORDER BY (p.status = 'requested') DESC, p.id DESC LIMIT 200`)).rows;
+    FROM influencer_payouts p JOIN athlete_profiles ap ON ap.id = p.athlete_profile_id JOIN users u ON u.id = ap.user_id ORDER BY (p.status IN ('requested','processing','failed')) DESC, p.id DESC LIMIT 200`)).rows;
 }
 
 export async function resolvePayout(id: number, status: "paid" | "rejected", who: string, reference: string | null, note: string | null): Promise<{ ok: boolean; error?: string; email?: string; amount?: number; name?: string }> {
@@ -252,8 +284,10 @@ export async function resolvePayout(id: number, status: "paid" | "rejected", who
   return db.transaction(async (tx) => {
     const cur: any = (await tx.execute(sql`SELECT p.*, u.email, u.first_name FROM influencer_payouts p JOIN athlete_profiles ap ON ap.id = p.athlete_profile_id JOIN users u ON u.id = ap.user_id WHERE p.id = ${id} FOR UPDATE OF p`)).rows[0];
     if (!cur) return { ok: false, error: "Cash-out not found" };
-    if (cur.status !== "requested") return { ok: false, error: `This cash-out is already marked ${cur.status}` };
-    await tx.execute(sql`UPDATE influencer_payouts SET status = ${status}, processed_at = NOW(), processed_by = ${who}, reference = ${reference}, admin_note = ${note} WHERE id = ${id}`);
+    const open = ["requested", "failed", "processing"];
+    if (!open.includes(cur.status)) return { ok: false, error: `This cash-out is already marked ${cur.status}` };
+    if (status === "rejected" && cur.status === "processing") return { ok: false, error: "This payment is with PayPal. Check its status first, or mark it paid if PayPal has sent it." };
+    await tx.execute(sql`UPDATE influencer_payouts SET status = ${status}, processed_at = NOW(), processed_by = ${who}, reference = COALESCE(${reference}, reference), admin_note = ${note}, paid_via = COALESCE(paid_via, ${status === "paid" ? "manual" : null}) WHERE id = ${id}`);
     // declined: the earnings go back to "available" so the influencer can ask again
     if (status === "rejected") await tx.execute(sql`UPDATE influencer_commissions SET payout_id = NULL WHERE payout_id = ${id}`);
     return { ok: true, email: cur.email as string, amount: Number(cur.amount), name: cur.first_name as string };
@@ -300,7 +334,7 @@ const shell = (title: string, body: string) => `<div style="font-family:Arial,sa
 export async function emailCashoutRequested(r: { amount: number; profileName?: string; email?: string; payoutId?: number }, details: string) {
   try {
     await sendEmail(ADMIN_MAILBOX, `Influencer cash-out request: ${money(r.amount)} from ${r.profileName || r.email}`, shell("New cash-out request",
-      `<p>${esc(r.profileName)} (${esc(r.email)}) has asked to cash out <strong>${money(r.amount)}</strong>.</p><p style="background:#0b0b0b;padding:12px;border:1px solid #2a2a2a;white-space:pre-wrap">${esc(details)}</p><p>Pay them, then mark it paid in Admin &rsaquo; Influencer Credits &rsaquo; Cash-outs.</p>`));
+      `<p>${esc(r.profileName)} (${esc(r.email)}) has asked to cash out <strong>${money(r.amount)}</strong>.</p><p style="background:#0b0b0b;padding:12px;border:1px solid #2a2a2a;white-space:pre-wrap">${esc(details)}</p><p>Open Admin &rsaquo; Influencers &rsaquo; Cash-outs. PayPal requests can be paid with one click; bank transfers are paid by hand and then marked paid.</p>`));
     if (r.email) await sendEmail(r.email, "We have your cash-out request", shell("Cash-out request received",
       `<p>Hi ${esc((r.profileName || "").split(" ")[0] || "there")},</p><p>We have your request to cash out <strong>${money(r.amount)}</strong>. We will pay you and email you when it is on its way (usually within 5 working days).</p>`));
   } catch (e) { console.error("[Influencer] cash-out email failed:", e); }
@@ -343,11 +377,28 @@ export function registerInfluencerProgrammeRoutes(app: Express, auth: RequestHan
     } catch (e: any) { res.status(400).json({ error: e?.message || "Could not change your code" }); }
   });
 
+  app.patch("/api/influencer/payment-method", auth, async (req: any, res) => {
+    const email = String(req.body?.paypalEmail || "").trim().toLowerCase();
+    if (email && (!EMAIL_OK.test(email) || email.length > 120)) return res.status(400).json({ error: "Please give a valid PayPal email address." });
+    const r: any = (await db.execute(sql`UPDATE athlete_profiles SET paypal_email = ${email || null} WHERE user_id = ${req.user.id} AND is_active = TRUE RETURNING id`)).rows[0];
+    if (!r) return res.status(403).json({ error: "Not an influencer" });
+    res.json({ success: true, paypalEmail: email || null });
+  });
+
   app.post("/api/influencer/cashout", auth, async (req: any, res) => {
-    const r = await requestCashout(req.user.id, String(req.body?.details || ""));
+    const b = req.body || {};
+    let input: CashoutInput;
+    if (b.method === "bank") input = { method: "bank", details: String(b.details || "") };
+    else {
+      // one click: no email in the request means "use the PayPal email I saved"
+      let email = String(b.paypalEmail || "").trim();
+      if (!email) email = String(((await db.execute(sql`SELECT paypal_email FROM athlete_profiles WHERE user_id = ${req.user.id}`)).rows[0] as any)?.paypal_email || "");
+      input = { method: "paypal", paypalEmail: email };
+    }
+    const r = await requestCashout(req.user.id, input);
     if (!r.ok) return res.status(400).json({ error: r.error });
-    emailCashoutRequested(r as any, String(req.body?.details || "")).catch(() => {});
-    res.json({ success: true, amount: r.amount });
+    emailCashoutRequested(r as any, String(r.destination || "")).catch(() => {});
+    res.json({ success: true, amount: r.amount, method: r.method });
   });
 
   // ── admin ──
@@ -361,9 +412,6 @@ export function registerInfluencerProgrammeRoutes(app: Express, auth: RequestHan
       emailCashoutResult(r.email!, r.name || "", status, r.amount!, req.body?.reference || null, req.body?.note || null).catch(() => {});
       res.json({ success: true });
     } catch (e: any) { console.error("[Influencer] resolve payout:", e?.message || e); res.status(500).json({ error: "Could not update the cash-out" }); }
-  });
-  app.get("/api/admin/influencers/:id/earnings", auth, admin, async (req, res) => {
-    try { const rows = await commissionRows(req.params.id); res.json({ totals: totals(rows), rows }); } catch { res.status(500).json({ error: "Could not load earnings" }); }
   });
 }
 
