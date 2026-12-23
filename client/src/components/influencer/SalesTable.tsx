@@ -52,13 +52,13 @@ export default function SalesTable({ rows, admin = false, empty }: { rows: SaleR
                 <tr className="border-b hover:bg-muted/30 cursor-pointer align-top" onClick={() => toggle(k)} data-testid={`sale-row-${s.orderNumber}`}>
                   <td className="py-3 pr-2 text-muted-foreground">{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
                   <td className="py-3 pr-3 whitespace-nowrap">{day(s.date)}</td>
-                  {admin && <td className="pr-3"><div className="font-medium">{s.influencer}</div><div className="text-xs text-muted-foreground">{s.code}</div></td>}
-                  <td className="pr-3 font-mono text-xs whitespace-nowrap">{s.orderNumber}</td>
-                  <td className="pr-3">{s.customer}{admin && s.customerEmail && <div className="text-xs text-muted-foreground break-all">{s.customerEmail}</div>}</td>
-                  <td className="pr-3 hidden md:table-cell max-w-[240px]">{first ? <><span>{productLine(first)}</span>{more > 0 && <span className="text-xs text-muted-foreground"> +{more} more</span>}</> : <span className="text-muted-foreground">—</span>}</td>
-                  <td className="pr-3 text-right tabular-nums whitespace-nowrap">{gbp(s.orderValue)}</td>
-                  <td className="pr-3 text-right tabular-nums font-semibold whitespace-nowrap">{gbp(s.commission)}<div className="text-xs text-muted-foreground font-normal">{s.commissionPct}%</div></td>
-                  <td title={STATE[s.state].hint(s)}><span className={`inline-block text-xs px-2 py-0.5 rounded border whitespace-nowrap ${STATE[s.state].cls}`}>{STATE[s.state].label}</span>{s.state === "pending" && s.availableOn && <div className="text-[11px] text-muted-foreground mt-0.5">until {day(s.availableOn)}</div>}</td>
+                  {admin && <td className="py-3 pr-3"><div className="font-medium whitespace-nowrap">{s.influencer}</div><div className="text-xs text-muted-foreground">{s.code}</div></td>}
+                  <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{s.orderNumber}</td>
+                  <td className="py-3 pr-3">{s.customer}{admin && s.customerEmail && <div className="text-xs text-muted-foreground break-all">{s.customerEmail}</div>}</td>
+                  <td className="py-3 pr-3 hidden md:table-cell max-w-[240px]">{first ? <><span>{productLine(first)}</span>{more > 0 && <span className="text-xs text-muted-foreground"> +{more} more</span>}</> : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="py-3 pr-3 text-right tabular-nums whitespace-nowrap">{gbp(s.orderValue)}</td>
+                  <td className="py-3 pr-3 text-right tabular-nums font-semibold whitespace-nowrap">{gbp(s.commission)}<div className="text-xs text-muted-foreground font-normal">{s.commissionPct}%</div></td>
+                  <td className="py-3" title={STATE[s.state].hint(s)}><span className={`inline-block text-xs px-2 py-0.5 rounded border whitespace-nowrap ${STATE[s.state].cls}`}>{STATE[s.state].label}</span>{s.state === "pending" && s.availableOn && <div className="text-[11px] text-muted-foreground mt-0.5">until {day(s.availableOn)}</div>}</td>
                 </tr>
                 {isOpen && (
                   <tr className="border-b bg-muted/20" data-testid={`sale-detail-${s.orderNumber}`}>
