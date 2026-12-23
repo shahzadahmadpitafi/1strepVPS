@@ -486,13 +486,14 @@ export async function restoreCancelledOrderVouchers(): Promise<number> {
   let n = 0;
   for (const r of rows) {
     const amt = Math.round((Number(r.used) - Number(r.back)) * 100) / 100;
-    const upd: any = (await db.execute(sql`UPDATE gift_vouchers SET balance = balance + ${amt}, expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW() + INTERVAL '30 days')
-      WHERE id = ${r.voucher_id} AND status = 'active' RETURNING balance, code, design, initial_amount, recipient_name, expires_at`)).rows[0];
+    const upd: any = (await db.execute(sql`UPDATE gift_vouchers SET balance = balance + ${amt}, expires_at = CASE WHEN kind = 'influencer' THEN NULL ELSE GREATEST(COALESCE(expires_at, NOW()), NOW() + INTERVAL '30 days') END
+      WHERE id = ${r.voucher_id} AND status = 'active' RETURNING balance, code, design, initial_amount, recipient_name, expires_at, kind`)).rows[0];
     if (!upd) {
       await db.execute(sql`INSERT INTO gift_voucher_redemptions (voucher_id, order_id, amount, balance_after, kind, note) VALUES (${r.voucher_id}, ${r.order_id}, ${amt}, 0, 'restore_skipped', ${`order ${r.order_number} was cancelled but the voucher is void, so nothing was put back`})`);
       continue;
     }
     await db.execute(sql`INSERT INTO gift_voucher_redemptions (voucher_id, order_id, amount, balance_after, kind, note) VALUES (${r.voucher_id}, ${r.order_id}, ${amt}, ${upd.balance}, 'restore', ${`order ${r.order_number} was cancelled/refunded: money put back`})`);
+    if (upd.kind === "influencer") { n++; continue; } // influencer credit: put back quietly, no gift-voucher email or alert
     await db.execute(sql`INSERT INTO admin_notifications (type, title, message, link, is_read) VALUES ('system', 'Gift voucher money put back', ${`Order ${r.order_number} was cancelled/refunded, so £${money(amt)} went back onto voucher ${upd.code}. Remember to refund only the card part to the customer.`}, '/admin/marketing', false)`).catch(() => {});
     if (emailOk(r.customer_email)) {
       const m = restoredEmail({ ...upd, balance: upd.balance }, amt);

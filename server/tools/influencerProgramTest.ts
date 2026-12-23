@@ -19,13 +19,13 @@ if (!/127\.0\.0\.1|localhost/.test(BASE) || /:5000\b/.test(BASE)) { console.erro
 if (!/_stg\b/.test(process.env.DATABASE_URL || "")) { console.error("Refusing to run: DATABASE_URL must be the cloned test database"); process.exit(3); }
 
 let failed = 0; const out: string[] = [];
-const check = (name: string, ok: boolean, detail = "") => { out.push(`${ok ? "PASS" : "FAIL"}  ${name} ${detail}`); if (!ok) failed++; };
+const check = (name: string, ok: boolean, detail = "") => { const line = `${ok ? "PASS" : "FAIL"}  ${name} ${detail}`; out.push(line); console.log(line); if (!ok) failed++; };
 
 class Client {
   jar: Record<string, string> = {};
   get cookie() { return Object.entries(this.jar).map(([k, v]) => k + "=" + v).join("; "); }
   async req(method: string, path: string, body?: any) {
-    const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...(this.cookie ? { Cookie: this.cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+    const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https", ...(this.cookie ? { Cookie: this.cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
     const sc = (r.headers as any).getSetCookie?.() as string[] | undefined;
     for (const c of sc || []) { const [kv] = c.split(";"); const i = kv.indexOf("="); const name = kv.slice(0, i), val = kv.slice(i + 1); if (val === "" || /Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(c)) delete this.jar[name]; else this.jar[name] = val; }
     const text = await r.text(); let j: any = {}; try { j = JSON.parse(text); } catch { /* html */ }
@@ -85,14 +85,15 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   check("the influencer can log in", li.status === 200, `(${li.status})`);
   const sl = await shop.post("/api/auth/customer/login", { email: shopEmail, password: PW });
   check("a normal customer can log in", sl.status === 200, `(${sl.status})`);
-  let ov = (await inf.get("/api/influencer/overview")).j;
+  const getOv = async () => { const r = await inf.get("/api/influencer/overview"); if (!r.j.stats) throw new Error("overview failed: " + r.status + " " + r.text.slice(0, 300)); return r.j; };
+  let ov = await getOv();
   check("overview: code, 10% / 15% split, £100 credit, no earnings yet", ov.code?.code === slug && ov.code.customerPct === 10 && ov.code.commissionPct === 15 && ov.credit?.balance === 100 && ov.earnings.lifetime === 0 && ov.canCashOut === false && ov.sales.length === 0, JSON.stringify({ code: ov.code, credit: ov.credit?.balance }));
   check("a normal customer has no influencer dashboard", (await shop.get("/api/influencer/overview")).status === 404);
   const pBad = await inf.patch("/api/influencer/code", { customerPct: 30 });
   check("the code split cannot be set above 25%", pBad.status === 400);
   const pOk = await inf.patch("/api/influencer/code", { customerPct: 20 });
   const cpn20: any = (await db.execute(sql`SELECT value FROM coupons WHERE code = ${slug}`)).rows[0];
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("changing the split to 20% updates the coupon and the dashboard (earn 5%)", pOk.status === 200 && Number(cpn20.value) === 20 && ov.code.customerPct === 20 && ov.code.commissionPct === 5);
   await inf.patch("/api/influencer/code", { customerPct: 10 });
   const oldR = await inf.post("/api/influencer/redemptions", { type: "cash_drawdown", creditAmount: 50 }); const oldV = await inf.post("/api/influencer/discount-variants", { codeSuffix: "X", customerDiscountPct: 5, fixedCreditsPerOrder: 1 });
@@ -115,7 +116,7 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   check("the report shows the customer as 'Anna S.' (no email)", c1?.customer_name === "Anna S.");
   const useCount: any = (await db.execute(sql`SELECT use_count FROM influencer_discount_variants WHERE full_code = ${slug}`)).rows[0];
   check("the code's use count went up", Number(useCount.use_count) === 1);
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("dashboard: 1 order, 1 buyer, earning is pending (14-day wait)", ov.stats.orders === 1 && ov.stats.customers === 1 && Math.abs(ov.earnings.pending - expect1) < 0.006 && ov.earnings.available === 0 && ov.sales[0]?.state === "pending", JSON.stringify(ov.earnings));
   const again = await awardInfluencerCommission({ orderId: o1.o.id, orderNumber: o1.o.order_number, couponCode: slug, subtotal: price });
   check("recording the same order twice pays once", again.awarded === false && Number(((await db.execute(sql`SELECT count(*) n FROM influencer_commissions WHERE order_id = ${o1.o.id}`)).rows[0] as any).n) === 1);
@@ -128,6 +129,12 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   const lower = await place(anon, `buyer3-${tag}@example.com`, { body: { coupon: { id: coupon.id, code: slug.toLowerCase(), discountAmount: +(price * 0.1).toFixed(2) } } });
   check("the code works in lower case too", !!lower.o && !!(await comm(lower.o.id)));
 
+  const again1 = await place(anon, `buyer1-${tag}@example.com`, { first: "Anne", last: "Smythe" });
+  ov = await getOv();
+  check("the same person buying twice counts as one buyer (by email, not by name)", !!again1.o && ov.stats.orders === 3 && ov.stats.customers === 2, `(orders ${ov.stats.orders}, buyers ${ov.stats.customers})`);
+  const twins = await place(anon, `twin-${tag}@example.com`, { first: "Anna", last: "Smith" });
+  ov = await getOv();
+  check("two different people with the same name count as two buyers", !!twins.o && ov.stats.customers === 3, `(buyers ${ov.stats.customers})`);
   await inf.patch("/api/influencer/code", { customerPct: 20 });
   const o2 = await place(anon, `buyer2-${tag}@example.com`, { first: "Bob", last: "Jones", body: { coupon: { id: coupon.id, code: slug, discountAmount: +(price * 0.2).toFixed(2) } } });
   const c2 = o2.o ? await comm(o2.o.id) : null;
@@ -138,12 +145,12 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
 
   // 14-day wait, cancel, refund
   await db.execute(sql`UPDATE customer_orders SET order_date = NOW() - INTERVAL '15 days' WHERE id = ${o1.o.id}`);
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   const s1 = ov.sales.find((s: any) => s.orderNumber === o1.o.order_number);
   check("after 14 days the earning becomes available", s1?.state === "available" && Math.abs(ov.earnings.available - expect1) < 0.006);
   await db.execute(sql`UPDATE customer_orders SET status = 'cancelled' WHERE id = ${o1.o.id}`);
-  ov = (await inf.get("/api/influencer/overview")).j;
-  check("a cancelled order is reversed and not counted", ov.sales.find((s: any) => s.orderNumber === o1.o.order_number)?.state === "reversed" && ov.earnings.available === 0 && Math.abs(ov.earnings.reversed - expect1) < 0.006 && ov.stats.orders === 2);
+  ov = await getOv();
+  check("a cancelled order is reversed and not counted", ov.sales.find((s: any) => s.orderNumber === o1.o.order_number)?.state === "reversed" && ov.earnings.available === 0 && Math.abs(ov.earnings.reversed - expect1) < 0.006 && ov.stats.orders === 4);
   await db.execute(sql`UPDATE customer_orders SET status = 'refunded' WHERE id = ${o1.o.id}`);
   check("a refunded order is reversed too", (await inf.get("/api/influencer/overview")).j.sales.find((s: any) => s.orderNumber === o1.o.order_number)?.state === "reversed");
   await db.execute(sql`UPDATE customer_orders SET status = 'processing' WHERE id = ${o1.o.id}`);
@@ -156,27 +163,27 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   const lowTry = await inf.post("/api/influencer/cashout", { details: "paypal@example.com" });
   check("cash-out below £100 is refused with a clear message", lowTry.status === 400 && /£100/.test(lowTry.j.error || ""), `(${lowTry.j.error})`);
   await db.execute(sql`UPDATE influencer_commissions SET commission_amount = 70 WHERE order_id IN (${o1.o.id}, ${o2.o.id})`);
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("with £140 available the cash-out button is on", ov.earnings.available === 140 && ov.canCashOut === true, JSON.stringify(ov.earnings));
   check("a cash-out needs payment details", (await inf.post("/api/influencer/cashout", { details: "" })).status === 400);
   const race = await Promise.all(Array.from({ length: 6 }, () => inf.post("/api/influencer/cashout", { details: "PayPal: infl@example.com" })));
   const wins = race.filter((x) => x.status === 200).length;
   const payoutsN = Number(((await db.execute(sql`SELECT count(*) n FROM influencer_payouts WHERE athlete_profile_id = ${prof.id}`)).rows[0] as any).n);
   check("six cash-out clicks at once make exactly one request", wins === 1 && payoutsN === 1, `(${wins} accepted, ${payoutsN} rows)`);
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("after requesting: available £0, £140 requested, button off", ov.earnings.available === 0 && ov.earnings.requested === 140 && ov.canCashOut === false && ov.openPayout && Number(ov.openPayout.amount) === 140, JSON.stringify(ov.earnings));
   check("a second request while one is waiting is refused", (await inf.post("/api/influencer/cashout", { details: "again please" })).status === 400);
   const pid = ((await adminPayouts()) as any[]).find((p) => p.status === "requested" && p.email === infEmail)?.id;
   check("admin can see the request with the payment details", !!pid && ((await adminPayouts()) as any[]).find((p) => p.id === pid)?.payoutDetails.includes("infl@example.com"));
   const rej = await resolvePayout(pid, "rejected", "test-admin", null, "bank details unclear");
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("declining puts the money back to available and they can ask again", rej.ok && ov.earnings.available === 140 && ov.earnings.requested === 0 && ov.canCashOut === true);
   check("a declined request cannot be 'paid' later", (await resolvePayout(pid, "paid", "test-admin", "x", null)).ok === false);
   const again2 = await inf.post("/api/influencer/cashout", { details: "PayPal: infl@example.com" });
   const pid2 = ((await adminPayouts()) as any[]).find((p) => p.status === "requested" && p.email === infEmail)?.id;
   check("they can ask again after a decline", again2.status === 200 && !!pid2);
   const paid = await resolvePayout(pid2, "paid", "test-admin", "PP-TEST-1", null);
-  ov = (await inf.get("/api/influencer/overview")).j;
+  ov = await getOv();
   check("marking paid: £140 shows as paid out, nothing left to cash out", paid.ok && ov.earnings.paid === 140 && ov.earnings.available === 0 && ov.canCashOut === false && ov.payouts[0].status === "paid" && ov.payouts[0].reference === "PP-TEST-1");
   check("a paid request cannot be paid twice", (await resolvePayout(pid2, "paid", "test-admin", "PP-TEST-2", null)).ok === false);
   check("admin cash-out routes need an admin login", (await anon.patch(`/api/admin/influencer-payouts/${pid2}`, { status: "paid" })).status >= 401 && (await inf.get("/api/admin/influencer-payouts")).status >= 401);
@@ -203,7 +210,9 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   check("the old discount-code box refuses it for strangers too", wrongRoute.valid !== true);
   await db.execute(sql`UPDATE customer_orders SET status = 'cancelled' WHERE id = ${spend.o.id}`);
   await restoreCancelledOrderVouchers();
+  const exp: any = (await db.execute(sql`SELECT expires_at FROM gift_vouchers WHERE id = ${wallet.id}`)).rows[0];
   check("cancelling that order puts the credit back", Math.abs((await getCredit(infId))!.balance - 100) < 0.006);
+  check("...and the credit still never expires", exp.expires_at === null);
   const acc = await voucherAccounting();
   const giftOwed: any = (await db.execute(sql`SELECT COALESCE(SUM(balance),0) s FROM gift_vouchers WHERE kind = 'gift' AND status = 'active' AND (expires_at IS NULL OR expires_at > NOW())`)).rows[0];
   check("influencer credit is kept out of the gift-voucher money figures", Math.abs(acc.owedPaid + acc.owedFree - Number(giftOwed.s)) < 0.006);
@@ -249,7 +258,6 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   const fin = await influencerOverview(infId);
   check("overview totals add up (lifetime = pending + available + requested + paid)", !!fin && Math.abs(fin.earnings.lifetime - (fin.earnings.pending + fin.earnings.available + fin.earnings.requested + fin.earnings.paid)) < 0.006);
 
-  console.log(out.join("\n"));
   console.log(failed ? `\nRESULT: ${failed} FAILED` : "\nRESULT: ALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error("TEST ERROR:", e?.stack || e); process.exit(2); });

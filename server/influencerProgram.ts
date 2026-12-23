@@ -34,6 +34,7 @@ export async function ensureInfluencerTables() {
     id SERIAL PRIMARY KEY, athlete_profile_id TEXT NOT NULL, order_id TEXT NOT NULL UNIQUE, order_number TEXT, code TEXT,
     customer_pct INT NOT NULL, commission_pct INT NOT NULL, order_subtotal NUMERIC(10,2) NOT NULL, customer_discount NUMERIC(10,2) NOT NULL DEFAULT 0,
     commission_amount NUMERIC(10,2) NOT NULL, customer_name TEXT, payout_id INT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.execute(sql`ALTER TABLE influencer_commissions ADD COLUMN IF NOT EXISTS customer_key TEXT`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS influencer_commissions_profile_idx ON influencer_commissions (athlete_profile_id)`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS influencer_payouts (
     id SERIAL PRIMARY KEY, athlete_profile_id TEXT NOT NULL, amount NUMERIC(10,2) NOT NULL, status TEXT NOT NULL DEFAULT 'requested',
@@ -132,8 +133,8 @@ export async function awardInfluencerCommission(i: CommissionInput): Promise<{ a
     const amount = r2(subtotal * comm / 100);
     const name = String(i.customerName || "").trim().split(/\s+/).filter(Boolean);
     const display = name.length ? (name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0]) : "Customer";
-    const ins: any = (await db.execute(sql`INSERT INTO influencer_commissions (athlete_profile_id, order_id, order_number, code, customer_pct, commission_pct, order_subtotal, customer_discount, commission_amount, customer_name)
-      VALUES (${v.profile_id}, ${i.orderId}, ${i.orderNumber}, ${v.full_code}, ${cust}, ${comm}, ${subtotal}, ${r2(subtotal * cust / 100)}, ${amount}, ${display})
+    const ins: any = (await db.execute(sql`INSERT INTO influencer_commissions (athlete_profile_id, order_id, order_number, code, customer_pct, commission_pct, order_subtotal, customer_discount, commission_amount, customer_name, customer_key)
+      VALUES (${v.profile_id}, ${i.orderId}, ${i.orderNumber}, ${v.full_code}, ${cust}, ${comm}, ${subtotal}, ${r2(subtotal * cust / 100)}, ${amount}, ${display}, ${String(i.customerEmail || "").trim().toLowerCase() || null})
       ON CONFLICT (order_id) DO NOTHING RETURNING id`)).rows[0];
     if (!ins) return { awarded: false, reason: "already recorded" };
     await db.execute(sql`UPDATE influencer_discount_variants SET use_count = use_count + 1 WHERE id = ${v.id}`);
@@ -159,14 +160,14 @@ async function commissionRows(profileIds: string[] | string) {
   const ids = Array.isArray(profileIds) ? profileIds : [profileIds];
   if (!ids.length) return [];
   const list = sql.join(ids.map((x) => sql`${x}`), sql`, `);
-  return (await db.execute(sql`SELECT c.id, c.athlete_profile_id, c.order_number, c.code, c.customer_pct, c.commission_pct, c.order_subtotal, c.customer_discount, c.commission_amount, c.customer_name, c.payout_id, c.created_at,
+  return (await db.execute(sql`SELECT c.id, c.athlete_profile_id, c.customer_key, c.order_number, c.code, c.customer_pct, c.commission_pct, c.order_subtotal, c.customer_discount, c.commission_amount, c.customer_name, c.payout_id, c.created_at,
       o.order_date, (o.order_date + ${COOL}) AS available_on, ${STATE_SQL} AS state
     FROM influencer_commissions c JOIN customer_orders o ON o.id = c.order_id LEFT JOIN influencer_payouts p ON p.id = c.payout_id
     WHERE c.athlete_profile_id IN (${list}) ORDER BY c.created_at DESC`)).rows as any[];
 }
 
 function totals(rows: any[]) {
-  const t = { pending: 0, available: 0, requested: 0, paid: 0, reversed: 0, lifetime: 0, orders: 0, sales: 0, discountGiven: 0, customers: 0 };
+  const t = { pending: 0, available: 0, requested: 0, paid: 0, reversed: 0, lifetime: 0, orders: 0, sales: 0, discountGiven: 0 };
   for (const r of rows) {
     const a = Number(r.commission_amount);
     (t as any)[r.state] += a;
@@ -197,7 +198,7 @@ export async function influencerOverview(userId: string) {
   const creditHistory = credit ? (await db.execute(sql`SELECT r.created_at AS at, r.kind, r.amount, r.balance_after AS "balanceAfter", r.note, o.order_number AS "orderNumber"
     FROM gift_voucher_redemptions r LEFT JOIN customer_orders o ON o.id = r.order_id WHERE r.voucher_id = ${credit.id} ORDER BY r.id DESC LIMIT 30`)).rows : [];
   const payouts = (await db.execute(sql`SELECT id, amount, status, requested_at AS "requestedAt", processed_at AS "processedAt", reference, admin_note AS "adminNote" FROM influencer_payouts WHERE athlete_profile_id = ${prof.id} ORDER BY id DESC LIMIT 30`)).rows;
-  const customers = new Set(rows.filter((r) => r.state !== "reversed").map((r) => String(r.customer_name))).size;
+  const customers = new Set(rows.filter((r) => r.state !== "reversed").map((r) => String(r.customer_key || r.order_number))).size;
   const openPayout = (payouts as any[]).find((p) => p.status === "requested") || null;
   const nextRelease: any = rows.filter((r) => r.state === "pending").map((r) => new Date(r.available_on).getTime()).sort((a, b) => a - b)[0];
   const pct = Number(code?.customer_discount_pct ?? DEFAULT_CUSTOMER_PCT);

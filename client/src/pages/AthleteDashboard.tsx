@@ -257,7 +257,7 @@ export default function AthleteDashboard() {
             { icon: Users, label: "People who bought", value: stats.customers.toLocaleString() },
             { icon: Receipt, label: "Orders", value: stats.orders.toLocaleString() },
             { icon: ShoppingBag, label: "Sales through your code", value: gbp(stats.sales) },
-            { icon: Wallet, label: "Total you've earned", value: gbp(earnings.lifetime) },
+            { icon: Wallet, label: "Earned so far (incl. pending)", value: gbp(earnings.lifetime) },
             { icon: MousePointerClick, label: "Link clicks", value: stats.linkClicks.toLocaleString() },
           ].map(({ icon: Icon, label, value }) => (
             <Card key={label}><CardContent className="pt-5"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</div><div className="text-xl font-bold mt-1 tabular-nums">{value}</div></CardContent></Card>
