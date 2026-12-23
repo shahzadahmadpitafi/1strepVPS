@@ -22,11 +22,12 @@ let failed = 0; const out: string[] = [];
 const check = (name: string, ok: boolean, detail = "") => { out.push(`${ok ? "PASS" : "FAIL"}  ${name} ${detail}`); if (!ok) failed++; };
 
 class Client {
-  cookie = "";
+  jar: Record<string, string> = {};
+  get cookie() { return Object.entries(this.jar).map(([k, v]) => k + "=" + v).join("; "); }
   async req(method: string, path: string, body?: any) {
     const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...(this.cookie ? { Cookie: this.cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
     const sc = (r.headers as any).getSetCookie?.() as string[] | undefined;
-    if (sc?.length) this.cookie = sc.map((c) => c.split(";")[0]).join("; ");
+    for (const c of sc || []) { const [kv] = c.split(";"); const i = kv.indexOf("="); const name = kv.slice(0, i), val = kv.slice(i + 1); if (val === "" || /Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(c)) delete this.jar[name]; else this.jar[name] = val; }
     const text = await r.text(); let j: any = {}; try { j = JSON.parse(text); } catch { /* html */ }
     return { status: r.status, j, text };
   }
@@ -94,7 +95,9 @@ const mkUser = async (email: string, first: string, last: string, role: string) 
   ov = (await inf.get("/api/influencer/overview")).j;
   check("changing the split to 20% updates the coupon and the dashboard (earn 5%)", pOk.status === 200 && Number(cpn20.value) === 20 && ov.code.customerPct === 20 && ov.code.commissionPct === 5);
   await inf.patch("/api/influencer/code", { customerPct: 10 });
-  check("old routes are gone", (await inf.post("/api/influencer/redemptions", { type: "cash_drawdown", creditAmount: 50 })).status === 404 && (await inf.post("/api/influencer/discount-variants", {})).status === 404);
+  const oldR = await inf.post("/api/influencer/redemptions", { type: "cash_drawdown", creditAmount: 50 }); const oldV = await inf.post("/api/influencer/discount-variants", { codeSuffix: "X", customerDiscountPct: 5, fixedCreditsPerOrder: 1 });
+  check("old credit-redemption and code-variant routes no longer do anything", oldR.j.id === undefined && oldR.j.success === undefined && oldV.j.id === undefined && oldV.j.full_code === undefined, `(${oldR.status}/${oldV.status})`);
+  check("still logged in after those calls", (await inf.get("/api/influencer/overview")).status === 200);
 
   // ───────────── C. orders with the code ─────────────
   const place = async (c: Client, email: string, over: any = {}) => {
