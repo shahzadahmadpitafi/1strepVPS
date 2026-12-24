@@ -3,9 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 /**
  * Spend-more-save-more offer ("Double Knockout"). It only shows while the server says an offer is running
  * (server/doubleKnockout.ts), so nothing has to be switched by hand. The discount itself is worked out by the server.
+ *
+ * Preview (design check before the offer is switched on): open the site, then in the browser console run
+ *   localStorage.setItem("knockoutPreview", "1")   and reload.   Remove with   localStorage.removeItem("knockoutPreview")
+ * It only changes what THIS browser shows (the banner); no discount is ever applied by it.
  */
 export interface SpendTier { spend: number; pct: number }
-export interface SpendOffer { active: boolean; name?: string; endsAt?: string; tiers?: SpendTier[] }
+export interface SpendOffer { active: boolean; name?: string; startsAt?: string; endsAt?: string; tiers?: SpendTier[]; preview?: boolean }
 interface Quote {
   active: boolean; applies?: boolean; tiers?: SpendTier[];
   qualifyingSpend?: number; fullPriceValue?: number; tierPct?: number; discount?: number;
@@ -14,9 +18,17 @@ interface Quote {
 type BasketItem = { productId: string; quantity: number; size?: string | null; color?: string | null; storefrontSlug?: string; resellerId?: string };
 
 export const KNOCKOUT_CODE = "DOUBLEKNOCKOUT";
+const GOLD = "#d4a62a";
+const ANTON = "'Anton', 'Impact', 'Arial Narrow', sans-serif";
+const HEX = "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)";
 
-export function useSpendOffer() {
+export function useSpendOffer(): SpendOffer | undefined {
   const { data } = useQuery<SpendOffer>({ queryKey: ["/api/spend-offer"], refetchInterval: 60_000, staleTime: 30_000 });
+  let preview = false;
+  try { preview = typeof window !== "undefined" && window.localStorage.getItem("knockoutPreview") === "1"; } catch { /* ignore */ }
+  if (!data?.active && preview) {
+    return { active: true, preview: true, name: "Preview", startsAt: "2026-12-26T00:00:00Z", endsAt: "2027-01-01T00:00:00Z", tiers: [{ spend: 50, pct: 15 }, { spend: 100, pct: 20 }, { spend: 150, pct: 25 }] };
+  }
   return data;
 }
 
@@ -37,78 +49,151 @@ export function useSpendQuote(items: BasketItem[]) {
   return data;
 }
 
-/** One short line in the basket: what the customer has unlocked and what the next step is. */
+/** The basket message: a progress bar along the three tiers, what is unlocked, and what the next step is. */
 export function SpendOfferNudge({ items }: { items: BasketItem[] }) {
   const q = useSpendQuote(items);
   if (!q?.active || q.applies === false || !q.tiers?.length) return null;
+  const tiers = [...q.tiers].sort((a, b) => a.spend - b.spend);
+  const top = tiers[tiers.length - 1].spend;
+  const spend = q.qualifyingSpend ?? 0;
+  const fill = Math.min(100, (spend / top) * 100);
   const unlocked = (q.discount ?? 0) > 0;
   const next = q.next;
   return (
-    <div className="rounded-md border border-red-600/40 bg-red-600/5 px-3 py-2 text-xs" data-testid="spend-offer-nudge">
-      <div className="font-semibold text-red-600 dark:text-red-400">🥊 Double Knockout</div>
-      {unlocked ? (
-        <div className="mt-0.5">
-          You have unlocked <span className="font-semibold">{q.tierPct}% off</span> your full-price items (saving £{(q.discount ?? 0).toFixed(2)}, applied at checkout).
-          {next ? <> Spend £{next.remaining.toFixed(2)} more for {next.pct}% off.</> : <> That is the biggest saving.</>}
+    <div className="rounded-lg bg-black p-3.5 text-white" data-testid="spend-offer-nudge" style={{ border: `1px solid ${GOLD}66` }}>
+      <div className="flex items-center justify-between">
+        <span className="text-base leading-none tracking-wide" style={{ fontFamily: ANTON, color: GOLD }}>THE DOUBLE KNOCKOUT</span>
+        {unlocked && <span className="rounded-sm px-1.5 py-0.5 text-[11px] font-bold text-black" style={{ background: GOLD }}>{q.tierPct}% OFF UNLOCKED</span>}
+      </div>
+      <p className="mt-2 text-xs leading-snug text-white/85">
+        {unlocked ? (
+          <>You are saving <span className="font-bold text-white">£{(q.discount ?? 0).toFixed(2)}</span> on your full-price items, applied automatically at checkout.
+            {next ? <> Spend <span className="font-bold text-white">£{next.remaining.toFixed(2)} more</span> to get {next.pct}% off.</> : <> That is the biggest saving.</>}</>
+        ) : next ? (
+          <>Spend <span className="font-bold text-white">£{next.remaining.toFixed(2)} more</span> to unlock {next.pct}% off your full-price items. Sale items count towards your spend.</>
+        ) : (
+          <>The extra saving applies to full-price items. Sale items count towards your spend.</>
+        )}
+      </p>
+      <div className="relative mt-3 mb-5">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${fill}%`, background: GOLD }} />
         </div>
-      ) : next ? (
-        <div className="mt-0.5">
-          Spend <span className="font-semibold">£{next.remaining.toFixed(2)} more</span> to unlock {next.pct}% off full-price items. Sale items count towards your spend.
-        </div>
-      ) : (
-        <div className="mt-0.5">The extra saving applies to full-price items. Sale items count towards your spend.</div>
-      )}
+        {tiers.map((t) => {
+          const left = (t.spend / top) * 100;
+          const reached = spend >= t.spend;
+          return (
+            <div key={t.spend} className="absolute top-0 -translate-x-1/2 text-center" style={{ left: `${left}%`, marginLeft: left >= 100 ? "-0.5rem" : 0 }}>
+              <div className="mx-auto h-1.5 w-0.5" style={{ background: reached ? "#000" : "#ffffff55" }} />
+              <div className="mt-1.5 whitespace-nowrap text-[10px] font-semibold leading-tight" style={{ color: reached ? GOLD : "#ffffffaa" }}>
+                £{t.spend}<br />{t.pct}% off
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function fmtEnd(iso?: string) {
-  if (!iso) return "";
-  try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" }); } catch { return ""; }
+function ukDay(iso?: string, shift = 0) {
+  if (!iso) return null;
+  const d = new Date(new Date(iso).getTime() + shift);
+  const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" }).formatToParts(d);
+  return { day: parts.find((p) => p.type === "day")!.value, month: parts.find((p) => p.type === "month")!.value.toUpperCase() };
+}
+/** "26–31 DECEMBER" (or "30 DECEMBER – 2 JANUARY"). The end time is midnight after the last day, so step back one second. */
+function dateRange(offer: SpendOffer) {
+  const a = ukDay(offer.startsAt), b = ukDay(offer.endsAt, -1000);
+  if (!a || !b) return "";
+  return a.month === b.month ? `${a.day}–${b.day} ${b.month}` : `${a.day} ${a.month} – ${b.day} ${b.month}`;
 }
 
-/** The big banner (home page and shop page) while the offer is running. */
-export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offer: SpendOffer; salePct: number; compact?: boolean }) {
-  const tiers = offer.tiers || [];
-  const top = tiers.length ? Math.max(...tiers.map((t) => t.pct)) : 0;
-  // the last second of the offer is 23:59:59 on the last day, so show the day before the midnight end
-  const lastDay = offer.endsAt ? fmtEnd(new Date(new Date(offer.endsAt).getTime() - 1000).toISOString()) : "";
+function Hex({ src, alt, className = "", style }: { src: string; alt: string; className?: string; style?: React.CSSProperties }) {
   return (
-    <section className="w-full bg-black text-white" aria-label="The Double Knockout sale" data-testid="sale-banner">
-      <div className={`mx-auto max-w-6xl px-4 text-center ${compact ? "py-8 md:py-10" : "py-12 md:py-20"}`}>
-        <div className="text-xs md:text-sm tracking-[0.35em] text-red-500 font-semibold">🥊 BOXING DAY SALE</div>
-        <h2 className="mt-2 text-4xl md:text-6xl font-black tracking-tight">THE DOUBLE KNOCKOUT</h2>
-        <p className="mt-2 text-sm md:text-base text-white/70">Two ways to save{lastDay ? `. Ends ${lastDay}` : ""}. Online only.</p>
+    <div className={`absolute ${className}`} style={{ clipPath: HEX, background: GOLD, ...style }}>
+      <div className="absolute" style={{ inset: 3, clipPath: HEX, background: "#e8e8e8" }}>
+        <img src={src} alt={alt} loading="eager" className="h-full w-full object-cover" />
+      </div>
+    </div>
+  );
+}
 
-        <div className={`mt-7 grid gap-4 ${salePct > 0 ? "md:grid-cols-2" : "max-w-xl mx-auto"} text-left`}>
-          {salePct > 0 && (
-            <div className="rounded-lg border border-white/15 bg-white/5 p-5">
-              <div className="text-xs tracking-widest text-red-500 font-semibold">KNOCKOUT 1</div>
-              <div className="mt-1 text-3xl md:text-4xl font-black">UP TO {Math.round(salePct)}% OFF</div>
-              <p className="mt-1 text-sm text-white/70">Selected lines across our men's and women's collections.</p>
-            </div>
-          )}
-          <div className="rounded-lg border border-white/15 bg-white/5 p-5">
-            <div className="text-xs tracking-widest text-red-500 font-semibold">{salePct > 0 ? "KNOCKOUT 2" : "SPEND MORE, SAVE MORE"}</div>
-            <div className="mt-1 text-3xl md:text-4xl font-black">UP TO {top}% OFF MORE</div>
-            <p className="mt-1 text-sm text-white/70">Unlock a discount on all your full-price items.</p>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              {tiers.map((t) => (
-                <div key={t.spend} className="rounded-md bg-white text-black py-2">
-                  <div className="text-[11px] font-semibold tracking-wide">SPEND £{t.spend}+</div>
-                  <div className="text-lg font-black">{t.pct}% OFF</div>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-white/60">Sale items count towards your spend.</p>
+/** The big banner (home page and shop page) while the offer is running. Brand look: black, gold, Anton, hexagon photos. */
+export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offer: SpendOffer; salePct: number; compact?: boolean }) {
+  const tiers = [...(offer.tiers || [])].sort((a, b) => a.spend - b.spend);
+  const top = tiers.length ? Math.max(...tiers.map((t) => t.pct)) : 0;
+  const range = dateRange(offer);
+  const pad = compact ? "py-8 md:py-10" : "py-10 md:py-16";
+  return (
+    <section className="relative w-full overflow-hidden bg-[#0a0a0a] text-white" aria-label="The Double Knockout Boxing Day sale" data-testid="sale-banner">
+      {/* faint hexagon pattern, from the 1stRep logo */}
+      <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]" aria-hidden="true">
+        <defs>
+          <pattern id="dk-hex" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(1.1)">
+            <path d="M28 2 L54 17 L54 47 L28 62 L2 47 L2 17 Z" fill="none" stroke="#fff" strokeWidth="1" />
+            <path d="M28 64 L54 79 L54 109 M28 64 L2 79 L2 109" fill="none" stroke="#fff" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#dk-hex)" />
+      </svg>
+      {offer.preview && <div className="relative z-10 bg-red-700 py-1 text-center text-xs font-bold tracking-widest">PREVIEW ONLY. NOT LIVE. NOBODY ELSE CAN SEE THIS.</div>}
+
+      <div className={`relative mx-auto grid max-w-7xl items-center gap-6 px-5 md:grid-cols-[1.2fr_0.8fr] md:gap-10 ${pad}`}>
+        <div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold tracking-[0.22em] md:text-sm" style={{ color: GOLD }}>
+            <span>BOXING DAY SALE</span>
+            {range && <><span className="text-white/30">|</span><span>{range}</span></>}
+            <span className="text-white/30">|</span><span>ONLINE ONLY</span>
           </div>
+          <h2 className="mt-3 leading-[0.88]" style={{ fontFamily: ANTON, letterSpacing: "0.01em" }}>
+            <span className="block text-[3.4rem] sm:text-7xl md:text-[6.2rem]">THE DOUBLE</span>
+            <span className="block text-[3.4rem] sm:text-7xl md:text-[6.2rem]" style={{ color: GOLD }}>KNOCKOUT</span>
+          </h2>
+          <p className="mt-3 text-sm text-white/75 md:text-base">Two ways to save, in one big sale.</p>
+
+          {/* photos on small screens */}
+          <div className="relative mx-auto mt-5 h-44 w-full max-w-xs md:hidden" aria-hidden="true">
+            <Hex src="/sale/knockout-duo.jpg" alt="" className="left-0 top-0 h-44 w-[11.4rem]" />
+            <Hex src="/sale/knockout-train.jpg" alt="" className="right-0 top-6 h-36 w-[9.4rem]" />
+          </div>
+
+          <div className={`mt-6 grid gap-3 ${salePct > 0 ? "sm:grid-cols-2" : ""}`}>
+            {salePct > 0 && (
+              <div className="rounded-md border border-white/15 bg-white/[0.04] p-4">
+                <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>KNOCKOUT 1</div>
+                <div className="mt-1 text-4xl leading-none md:text-5xl" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
+                <p className="mt-2 text-xs text-white/70 md:text-sm">Selected lines across our men's and women's collections.</p>
+              </div>
+            )}
+            <div className="rounded-md border border-white/15 bg-white/[0.04] p-4">
+              <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>{salePct > 0 ? "KNOCKOUT 2" : "SPEND MORE. SAVE MORE."}</div>
+              <div className="mt-1 text-4xl leading-none md:text-5xl" style={{ fontFamily: ANTON }}>UP TO {top}% OFF MORE</div>
+              <p className="mt-2 text-xs text-white/70 md:text-sm">Unlock a bigger discount on all your full-price items.</p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {tiers.map((t) => (
+                  <div key={t.spend} className="rounded-sm py-2 text-center text-black" style={{ background: GOLD }}>
+                    <div className="text-[10px] font-bold tracking-wider md:text-[11px]">SPEND £{t.spend}+</div>
+                    <div className="text-2xl leading-none md:text-3xl" style={{ fontFamily: ANTON }}>{t.pct}% OFF</div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-white/60">Your sale items count towards your spend.</p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <a href="/shop-clean" className="rounded-sm px-7 py-3.5 text-base tracking-wider text-black hover:brightness-110" style={{ background: GOLD, fontFamily: ANTON }} data-testid="button-shop-sale">SHOP THE SALE</a>
+            <a href="/shop-clean" className="rounded-sm border border-white/50 px-7 py-3.5 text-base tracking-wider text-white hover:bg-white/10" style={{ fontFamily: ANTON }}>SHOP ALL PRODUCTS</a>
+          </div>
+          <p className="mt-4 max-w-2xl text-[11px] leading-snug text-white/45">No codes needed. Discounts are applied automatically at checkout. The extra saving applies to full-price items only and cannot be combined with other discount codes. Online only. Retail network purchases excluded. T&amp;Cs apply.</p>
         </div>
 
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <a href="/shop-clean" className="rounded-md bg-red-600 px-6 py-3 text-sm font-bold tracking-wide text-white hover:bg-red-700" data-testid="button-shop-sale">SHOP THE SALE</a>
-          <a href="/shop-clean" className="rounded-md border border-white/40 px-6 py-3 text-sm font-bold tracking-wide text-white hover:bg-white/10">SHOP ALL PRODUCTS</a>
+        {/* photos on large screens */}
+        <div className="relative hidden h-[28rem] md:block lg:h-[32rem]" aria-hidden="true">
+          <Hex src="/sale/knockout-duo.jpg" alt="" className="left-0 top-0 aspect-[0.866/1] w-[78%]" style={{ height: "auto" }} />
+          <Hex src="/sale/knockout-train.jpg" alt="" className="bottom-0 right-0 aspect-[0.866/1] w-[52%]" style={{ height: "auto" }} />
         </div>
-        <p className="mt-4 text-[11px] text-white/50">No codes needed. Discounts are applied automatically at checkout. The extra saving applies to full-price items only and cannot be combined with other discount codes. Online only. Retail network purchases excluded. T&amp;Cs apply.</p>
       </div>
     </section>
   );

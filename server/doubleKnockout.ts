@@ -72,13 +72,13 @@ export async function ensureSpendOfferTables() {
     ON CONFLICT (code) DO NOTHING`);
 }
 
-export async function getActiveOffer(): Promise<{ id: number; name: string; endsAt: string; tiers: Tier[] } | null> {
+export async function getActiveOffer(): Promise<{ id: number; name: string; startsAt: string; endsAt: string; tiers: Tier[] } | null> {
   try {
-    const r: any = (await db.execute(sql`SELECT id, name, ends_at, tiers FROM spend_offers WHERE status = 'armed' AND starts_at <= NOW() AND ends_at > NOW() ORDER BY id DESC LIMIT 1`)).rows[0];
+    const r: any = (await db.execute(sql`SELECT id, name, starts_at, ends_at, tiers FROM spend_offers WHERE status = 'armed' AND starts_at <= NOW() AND ends_at > NOW() ORDER BY id DESC LIMIT 1`)).rows[0];
     if (!r) return null;
     const tiers: Tier[] = (Array.isArray(r.tiers) ? r.tiers : []).map((t: any) => ({ spend: Number(t.spend), pct: Number(t.pct) })).filter((t: Tier) => t.spend > 0 && t.pct > 0);
     if (tiers.length === 0) return null;
-    return { id: r.id, name: r.name, endsAt: new Date(r.ends_at).toISOString(), tiers };
+    return { id: r.id, name: r.name, startsAt: new Date(r.starts_at).toISOString(), endsAt: new Date(r.ends_at).toISOString(), tiers };
   } catch { return null; }
 }
 
@@ -139,7 +139,7 @@ export function registerSpendOfferRoutes(app: Express, auth: RequestHandler, adm
   app.get("/api/spend-offer", async (_req, res) => {
     const o = await getActiveOffer();
     res.setHeader("Cache-Control", "public, max-age=30");
-    res.json(o ? { active: true, name: o.name, endsAt: o.endsAt, tiers: o.tiers } : { active: false });
+    res.json(o ? { active: true, name: o.name, startsAt: o.startsAt, endsAt: o.endsAt, tiers: o.tiers } : { active: false });
   });
 
   // Public: what does this basket get? (drives the "spend £X more" message in the basket)
