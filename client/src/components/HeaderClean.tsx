@@ -11,6 +11,7 @@ import CartSheet from "./CartSheet";
 import WishlistSheet from "./WishlistSheet";
 import SearchDialog from "./SearchDialog";
 import GymPartnersBanner from "./GymPartnersBanner";
+import { SpendOfferPromoBar } from "@/components/DoubleKnockout";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 interface UserData {
@@ -141,6 +142,8 @@ export default function HeaderClean() {
   return (
     <>
     <header ref={headerRef} className="fixed top-0 left-0 right-0 z-[999] bg-black">
+      {/* Boxing Day "Double Knockout" bar: only appears while that offer is on or about to start */}
+      <SpendOfferPromoBar />
       {/* Admin-Controlled Announcement Banner with Scrolling Animation */}
       {banner?.isVisible && banner?.message && (
         <Link href="/shop-clean">

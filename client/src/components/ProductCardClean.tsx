@@ -9,6 +9,7 @@ import { VirtualTryOnViewer } from '@/components/virtual-tryon/VirtualTryOnViewe
 import { apiRequest } from '@/lib/queryClient';
 import { useQuery } from '@tanstack/react-query';
 import { convertToDirectUrl, FALLBACK_IMAGE as FALLBACK } from '@/lib/imageUtils';
+import { SpendOfferChip } from '@/components/DoubleKnockout';
 
 const GUEST_MEASUREMENTS_KEY = 'guest_measurements';
 
@@ -192,6 +193,8 @@ export default function ProductCardClean({
                 }`}
               />
             )}
+            {/* Boxing Day Double Knockout: how this item takes part (only while that offer is on or about to start) */}
+            <SpendOfferChip onSale={discount > 0} />
             {/* Discount badge on image */}
             {discount > 0 && (
               <span className="absolute top-2 left-2 text-[10px] sm:text-xs font-bold text-white bg-red-500 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded" data-testid={`badge-discount-${id}`}>

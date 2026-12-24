@@ -200,9 +200,11 @@ const CSS = `
 .dk-flake{animation-name:dk-fall;animation-timing-function:linear;animation-iteration-count:infinite}
 @keyframes dk-tw{0%,100%{opacity:1}50%{opacity:.35}}
 .dk-twinkle-a{animation:dk-tw 2.4s ease-in-out infinite}.dk-twinkle-b{animation:dk-tw 2.4s ease-in-out infinite;animation-delay:1.2s}
+@keyframes dk-tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.dk-ticker{animation:dk-tick 28s linear infinite}
 @keyframes dk-sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 .dk-sway{transform-origin:50% 0;animation:dk-sway 5s ease-in-out infinite}
-@media (prefers-reduced-motion: reduce){.dk-flake,.dk-twinkle-a,.dk-twinkle-b,.dk-sway{animation:none!important}.dk-flake{top:var(--y)!important}}
+@media (prefers-reduced-motion: reduce){.dk-ticker{animation:none!important}.dk-flake,.dk-twinkle-a,.dk-twinkle-b,.dk-sway{animation:none!important}.dk-flake{top:var(--y)!important}}
 `;
 
 function useCountdown(targetIso?: string) {
@@ -247,26 +249,138 @@ function HexPhoto({ src, className = "", style }: { src: string; className?: str
   );
 }
 
-function Tag({ top, pct }: { top: string; pct: number }) {
+function Tag({ top, pct, small = false }: { top: string; pct: number; small?: boolean }) {
   // a red gift tag with a punched hole
   return (
-    <div className="relative px-2 pb-2 pt-4 text-center text-white" style={{ background: `linear-gradient(180deg,${RED_L},${RED} 40%,${RED_D})`, border: `2px solid ${GOLD}`, clipPath: "polygon(14% 0, 86% 0, 100% 14%, 100% 100%, 0 100%, 0 14%)" }}>
-      <span className="absolute left-1/2 top-1.5 h-2.5 w-2.5 -translate-x-1/2 rounded-full" style={{ background: "#2a0610", boxShadow: `0 0 0 2px ${GOLD}` }} />
-      <div className="mt-1 text-[10px] font-bold tracking-wider md:text-[11px]" style={{ color: "#ffe9b8" }}>{top}</div>
-      <div className="text-[2rem] leading-none md:text-4xl" style={{ fontFamily: ANTON }}>{pct}%</div>
-      <div className="text-[10px] font-bold tracking-[0.25em]" style={{ color: "#ffe9b8" }}>OFF</div>
+    <div className={`relative px-2 text-center text-white ${small ? "pb-1.5 pt-3.5" : "pb-2 pt-4"}`} style={{ background: `linear-gradient(180deg,${RED_L},${RED} 40%,${RED_D})`, border: `2px solid ${GOLD}`, clipPath: "polygon(14% 0, 86% 0, 100% 14%, 100% 100%, 0 100%, 0 14%)", boxShadow: "0 10px 18px rgba(0,0,0,.35)" }}>
+      <span className="absolute left-1/2 top-1.5 h-2 w-2 -translate-x-1/2 rounded-full" style={{ background: "#2a0610", boxShadow: `0 0 0 2px ${GOLD}` }} />
+      <div className="mt-0.5 text-[9px] font-bold tracking-wider md:text-[10px]" style={{ color: "#ffe9b8" }}>{top}</div>
+      <div className={`leading-none ${small ? "text-[1.6rem] md:text-3xl" : "text-[2rem] md:text-4xl"}`} style={{ fontFamily: ANTON }}>{pct}%</div>
+      <div className="text-[9px] font-bold tracking-[0.25em]" style={{ color: "#ffe9b8" }}>OFF</div>
     </div>
   );
 }
 
-/** The big festive banner (home page and shop page): live sale, or a countdown to the start. */
+/** Snow drift along the bottom edge of the banners. */
+function SnowDrift() {
+  return (
+    <svg viewBox="0 0 1440 40" preserveAspectRatio="none" className="pointer-events-none absolute bottom-[-1px] left-0 z-[5] h-[22px] w-full md:h-[30px]" aria-hidden="true">
+      <path d="M0 40 V22 C80 6 140 34 230 20 C320 6 380 30 470 18 C560 6 640 34 740 20 C830 8 900 32 990 18 C1080 6 1160 32 1250 20 C1330 10 1390 26 1440 16 V40 Z" fill="#f6f1e7" />
+      <path d="M0 40 V30 C90 20 170 38 260 28 C350 18 430 38 530 28 C630 18 720 38 820 28 C920 18 1000 38 1100 28 C1200 18 1300 38 1440 26 V40 Z" fill="#ffffff" opacity=".85" />
+    </svg>
+  );
+}
+
+/** Time left, as text: "1d 00h 58m" or "12:03:09". */
+function fmtLeft(c: { d: number; h: number; m: number; s: number }) {
+  const t = (n: number) => String(n).padStart(2, "0");
+  return c.d > 0 ? `${c.d}d ${t(c.h)}h ${t(c.m)}m` : `${t(c.h)}:${t(c.m)}:${t(c.s)}`;
+}
+
+/** A slim bar at the very top of every page while the offer is on, or about to start. */
+export function SpendOfferPromoBar() {
+  const offer = useSpendOffer();
+  const live = !!offer?.active, upcoming = !!offer?.upcoming && !live;
+  const cd = useCountdown(live ? offer?.endsAt : upcoming ? offer?.startsAt : undefined);
+  if (!offer || (!live && !upcoming) || !offer.tiers?.length) return null;
+  const tiers = [...offer.tiers].sort((a, b) => a.spend - b.spend);
+  const msg = (
+    <>
+      <span className="font-bold" style={{ color: GOLD }}>BOXING DAY · THE DOUBLE KNOCKOUT</span>
+      <span className="mx-3 opacity-40">|</span>
+      <span>{tiers.map((t) => `SPEND £${t.spend}+ SAVE ${t.pct}%`).join("  ·  ")}</span>
+      <span className="mx-3 opacity-40">|</span>
+      <span className="rounded-sm px-2 py-0.5 font-bold text-black" style={{ background: GOLD }}>{upcoming ? "STARTS IN " : "ENDS IN "}{fmtLeft(cd)}</span>
+    </>
+  );
+  return (
+    <a href="/shop-clean" data-testid="spend-offer-promo-bar" className="block w-full overflow-hidden text-white no-underline hover:brightness-110"
+      style={{ background: `linear-gradient(90deg, ${WINE}, ${RED_D} 50%, ${WINE})`, borderBottom: `1px solid ${GOLD}99` }}>
+      <style>{CSS}</style>
+      {/* wide screens: centred; small screens: scrolling ticker */}
+      <div className="hidden items-center justify-center whitespace-nowrap py-2 text-[11px] tracking-[0.14em] md:flex lg:text-xs">{msg}</div>
+      <div className="md:hidden">
+        <div className="dk-ticker flex w-max items-center whitespace-nowrap py-2 text-[11px] tracking-[0.12em]">
+          <span className="inline-flex items-center pr-12">{msg}</span><span className="inline-flex items-center pr-12" aria-hidden="true">{msg}</span>
+        </div>
+      </div>
+    </a>
+  );
+}
+
+/** A small tag on product cards: how this item takes part in the offer. */
+export function SpendOfferChip({ onSale }: { onSale: boolean }) {
+  const offer = useSpendOffer();
+  if (!offer || (!offer.active && !offer.upcoming) || !offer.tiers?.length) return null;
+  const top = Math.max(...offer.tiers.map((t) => t.pct));
+  const first = Math.min(...offer.tiers.map((t) => t.spend));
+  const live = !!offer.active;
+  return (
+    <span className="absolute bottom-2 left-2 right-2 rounded-sm px-1.5 py-1 text-center text-[9px] font-bold leading-tight tracking-wide sm:text-[10px]" data-testid="spend-offer-chip"
+      style={{ background: `linear-gradient(180deg,${RED},${RED_D})`, color: "#ffe9b8", border: `1px solid ${GOLD}` }}>
+      {onSale ? (live ? "SALE ITEM · COUNTS TOWARDS YOUR SPEND" : "COUNTS TOWARDS YOUR SPEND FROM 26 DEC") : (live ? `SPEND £${first}+ · SAVE UP TO ${top}%` : `FROM 26 DEC · SAVE UP TO ${top}%`)}
+    </span>
+  );
+}
+
+/** Slim version of the festive banner (shop page etc.): products stay visible straight away. */
+export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; salePct: number }) {
+  const tiers = [...(offer.tiers || [])].sort((a, b) => a.spend - b.spend);
+  const range = dateRange(offer);
+  const upcoming = !!offer.upcoming && !offer.active;
+  const cd = useCountdown(upcoming ? offer.startsAt : undefined);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return (
+    <section className="relative w-full overflow-hidden text-white" aria-label="The Double Knockout Boxing Day sale" data-testid="sale-banner"
+      style={{ background: "radial-gradient(60% 140% at 85% 20%, #7d0f1f 0%, rgba(125,15,31,0) 60%), linear-gradient(135deg,#5c0a16 0%,#240810 55%,#0b1f17 100%)" }}>
+      <style>{CSS}</style>
+      <Snow />
+      <Lights />
+      {offer.preview && <div className="relative z-20 bg-black/80 py-1 text-center text-xs font-bold tracking-widest" style={{ color: GOLD }}>PREVIEW ONLY. NOT LIVE. NOBODY ELSE CAN SEE THIS.</div>}
+      <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-center gap-4 px-5 pb-9 pt-12 md:flex-row md:justify-between md:gap-6 md:pb-10 md:pt-14">
+        <div className="flex items-center gap-3 md:gap-4">
+          <Glove className="hidden w-14 md:block" rot={-8} />
+          <div className="text-center md:text-left">
+            <div className="text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"} · ONLINE ONLY</div>
+            <div className="flex items-baseline justify-center gap-3 md:justify-start">
+              <span className="leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
+              <span className="text-3xl leading-none md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
+            </div>
+            <div className="mt-1 text-xs" style={{ color: CREAM }}>{salePct > 0 ? `Up to ${Math.round(salePct)}% off selected lines, plus ` : ""}spend more, save more. Sale items count towards your spend.</div>
+          </div>
+        </div>
+        <div className="grid w-full max-w-md grid-cols-3 gap-2 md:w-[24rem] md:max-w-none">
+          {tiers.map((t) => <Tag key={t.spend} top={`SPEND £${t.spend}+`} pct={t.pct} small />)}
+        </div>
+        <div className="flex items-center gap-3">
+          {upcoming ? (
+            <div className="flex gap-1.5" data-testid="knockout-countdown">
+              {[["D", cd.d], ["H", cd.h], ["M", cd.m], ["S", cd.s]].map(([l, v]) => (
+                <div key={l as string} className="w-11 rounded py-1 text-center" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}` }}>
+                  <div className="text-xl leading-none" style={{ fontFamily: ANTON }}>{two(v as number)}</div>
+                  <div className="text-[8px] font-bold tracking-widest">{l as string}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center text-[11px] font-bold tracking-[0.14em]" style={{ color: CREAM }}>NO CODES NEEDED<br /><span style={{ color: GOLD }}>APPLIED AT CHECKOUT</span></div>
+          )}
+          <Glove className="hidden w-14 md:block" flip={-1} rot={8} />
+        </div>
+      </div>
+      <SnowDrift />
+    </section>
+  );
+}
+
+/** The big festive banner (home page): live sale, or a countdown to the start. Kept short so the tags and buttons show without scrolling. */
 export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offer: SpendOffer; salePct: number; compact?: boolean }) {
+  if (compact) return <DoubleKnockoutStrip offer={offer} salePct={salePct} />;
   const tiers = [...(offer.tiers || [])].sort((a, b) => a.spend - b.spend);
   const top = tiers.length ? Math.max(...tiers.map((t) => t.pct)) : 0;
   const range = dateRange(offer);
   const upcoming = !!offer.upcoming && !offer.active;
   const cd = useCountdown(upcoming ? offer.startsAt : undefined);
-  const pad = compact ? "pt-14 pb-8 md:pt-16 md:pb-10" : "pt-16 pb-10 md:pt-20 md:pb-16";
   const two = (n: number) => String(n).padStart(2, "0");
   return (
     <section className="relative w-full overflow-hidden text-white" aria-label="The Double Knockout Boxing Day sale" data-testid="sale-banner"
@@ -278,83 +392,82 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
 
       {/* hanging baubles (desktop) */}
       <div className="pointer-events-none absolute right-[3%] top-0 hidden md:block"><div className="dk-sway"><Bauble size={58} len={60} col="red" /></div></div>
-      <div className="pointer-events-none absolute right-[12%] top-0 hidden lg:block"><div className="dk-sway" style={{ animationDelay: "-2s" }}><Bauble size={44} len={120} col="green" /></div></div>
+      <div className="pointer-events-none absolute right-[12%] top-0 hidden lg:block"><div className="dk-sway" style={{ animationDelay: "-2s" }}><Bauble size={44} len={110} col="green" /></div></div>
       <div className="pointer-events-none absolute right-[19%] top-0 hidden lg:block"><div className="dk-sway" style={{ animationDelay: "-3.5s" }}><Bauble size={52} len={44} col="gold" /></div></div>
 
-      <div className={`relative z-10 mx-auto grid max-w-7xl items-center gap-6 px-5 md:grid-cols-[1.3fr_0.7fr] md:gap-8 ${pad}`}>
+      <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-5 px-5 pb-12 pt-14 md:grid-cols-[1.25fr_0.75fr] md:gap-8 md:pb-14 md:pt-16">
         <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold tracking-[0.22em] md:text-sm" style={{ color: GOLD }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>
             <span>MERRY CHRISTMAS FROM 1STREP</span>
             <span className="text-white/30">|</span>
             <span>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"}</span>
             <span className="text-white/30">|</span><span>ONLINE ONLY</span>
           </div>
 
-          <div className="mt-2 leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "clamp(3.2rem, 9vw, 6.2rem)", textShadow: "0 3px 18px rgba(0,0,0,.45)", transform: "rotate(-3deg)", transformOrigin: "left bottom" }}>Boxing Day</div>
-          <h2 className="-mt-3 leading-[0.88] md:-mt-5" style={{ fontFamily: ANTON, letterSpacing: "0.01em", textShadow: "0 4px 22px rgba(0,0,0,.4)" }}>
-            <span className="block text-[3.2rem] sm:text-7xl md:text-[5.6rem]">THE DOUBLE</span>
-            <span className="block text-[3.2rem] sm:text-7xl md:text-[5.6rem]" style={{ color: GOLD }}>KNOCKOUT</span>
+          <div className="mt-1 leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "clamp(2.8rem, 7vw, 4.6rem)", textShadow: "0 3px 18px rgba(0,0,0,.45)", transform: "rotate(-3deg)", transformOrigin: "left bottom" }}>Boxing Day</div>
+          <h2 className="-mt-2 leading-[0.9] md:-mt-3" style={{ fontFamily: ANTON, letterSpacing: "0.01em", textShadow: "0 4px 22px rgba(0,0,0,.4)" }}>
+            <span className="block text-[2.8rem] sm:text-6xl md:text-[4.4rem]">THE DOUBLE</span>
+            <span className="block text-[2.8rem] sm:text-6xl md:text-[4.4rem]" style={{ color: GOLD }}>KNOCKOUT</span>
           </h2>
 
-          {upcoming ? (
-            <div className="mt-5">
-              <div className="text-xs font-bold tracking-[0.22em] md:text-sm" style={{ color: CREAM }}>THE SALE STARTS IN</div>
-              <div className="mt-2 flex gap-2 md:gap-3" data-testid="knockout-countdown">
+          {upcoming && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className="text-xs font-bold tracking-[0.2em]" style={{ color: CREAM }}>SALE STARTS IN</div>
+              <div className="flex gap-1.5 md:gap-2" data-testid="knockout-countdown">
                 {[["DAYS", cd.d], ["HRS", cd.h], ["MINS", cd.m], ["SECS", cd.s]].map(([l, v]) => (
-                  <div key={l as string} className="w-[4.2rem] rounded-md py-2 text-center md:w-[5.2rem]" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}` }}>
-                    <div className="text-3xl leading-none md:text-5xl" style={{ fontFamily: ANTON }}>{two(v as number)}</div>
-                    <div className="mt-1 text-[10px] font-bold tracking-[0.2em]">{l as string}</div>
+                  <div key={l as string} className="w-[3.4rem] rounded-md py-1.5 text-center md:w-[4rem]" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}` }}>
+                    <div className="text-2xl leading-none md:text-3xl" style={{ fontFamily: ANTON }}>{two(v as number)}</div>
+                    <div className="mt-0.5 text-[8px] font-bold tracking-[0.18em]">{l as string}</div>
                   </div>
                 ))}
               </div>
             </div>
-          ) : (
-            <p className="mt-3 text-sm md:text-base" style={{ color: CREAM }}>Two ways to save, in one big Boxing Day sale.</p>
           )}
 
           {/* photos on small screens */}
-          <div className="relative mx-auto mt-5 h-48 w-full max-w-xs md:hidden" aria-hidden="true">
-            <HexPhoto src="/sale/knockout-duo.jpg" className="left-3 top-0 h-44 w-[11.4rem]" />
-            <HexPhoto src="/sale/knockout-train.jpg" className="right-3 top-8 h-36 w-[9.4rem]" />
-            <Glove className="absolute -left-2 bottom-[-18px] w-24" rot={-8} />
-            <Glove className="absolute -right-2 bottom-[-30px] w-20" flip={-1} rot={6} />
+          <div className="relative mx-auto mt-5 h-44 w-full max-w-xs md:hidden" aria-hidden="true">
+            <HexPhoto src="/sale/knockout-duo.jpg" className="left-3 top-0 h-40 w-[10.4rem]" />
+            <HexPhoto src="/sale/knockout-train.jpg" className="right-3 top-7 h-32 w-[8.4rem]" />
+            <Glove className="absolute -left-2 bottom-[-14px] w-20" rot={-8} />
+            <Glove className="absolute -right-2 bottom-[-24px] w-16" flip={-1} rot={6} />
           </div>
 
-          <div className={`mt-6 grid gap-3 ${salePct > 0 ? "sm:grid-cols-2" : ""}`}>
-            {salePct > 0 && (
-              <div className="rounded-md p-4" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}`, boxShadow: "0 12px 30px rgba(0,0,0,.35)" }}>
-                <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: RED }}>KNOCKOUT 1</div>
-                <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
-                <p className="mt-2 text-xs md:text-sm" style={{ color: "#6b3a40" }}>Selected lines across our men's and women's collections.</p>
-              </div>
-            )}
-            <div className="rounded-md p-4" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}`, boxShadow: "0 12px 30px rgba(0,0,0,.35)" }}>
-              <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: RED }}>{salePct > 0 ? "KNOCKOUT 2" : `UP TO ${top}% OFF EVERYTHING ELSE`}</div>
-              <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>SPEND MORE.<br />SAVE MORE.</div>
-              <p className="mt-2 text-xs md:text-sm" style={{ color: "#6b3a40" }}>Unlock up to {top}% off all your full-price items.</p>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {tiers.map((t) => <Tag key={t.spend} top={`SPEND £${t.spend}+`} pct={t.pct} />)}
-              </div>
-              <p className="mt-2 text-[11px]" style={{ color: "#6b3a40" }}>Your sale items count towards your spend.</p>
+          <div className="mt-5 max-w-xl">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="text-2xl leading-none md:text-3xl" style={{ fontFamily: ANTON }}>SPEND MORE. <span style={{ color: GOLD }}>SAVE MORE.</span></div>
+              <div className="text-[11px] font-bold tracking-[0.14em]" style={{ color: CREAM }}>UP TO {top}% OFF</div>
             </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+              {tiers.map((t) => <Tag key={t.spend} top={`SPEND £${t.spend}+`} pct={t.pct} />)}
+            </div>
+            <p className="mt-2 text-[11px]" style={{ color: CREAM }}>Off all your full-price items. Your sale items count towards your spend.</p>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <a href="/shop-clean" className="rounded-sm px-7 py-3.5 text-base tracking-wider text-black hover:brightness-110" style={{ background: `linear-gradient(180deg,#f6d86a,${GOLD})`, fontFamily: ANTON, boxShadow: "0 8px 22px rgba(0,0,0,.4)" }} data-testid="button-shop-sale">{upcoming ? "SHOP NOW" : "SHOP THE SALE"}</a>
-            <a href="/shop-clean" className="rounded-sm border px-7 py-3.5 text-base tracking-wider hover:bg-white/10" style={{ borderColor: CREAM, color: CREAM, fontFamily: ANTON }}>SHOP ALL PRODUCTS</a>
+          {salePct > 0 && (
+            <div className="mt-3 flex max-w-xl items-center gap-3 rounded-md px-4 py-2.5" style={{ background: CREAM, color: WINE, border: `2px solid ${GOLD}`, boxShadow: "0 10px 24px rgba(0,0,0,.35)" }}>
+              <div className="text-[10px] font-bold tracking-[0.2em]" style={{ color: RED }}>KNOCKOUT 1</div>
+              <div className="text-2xl leading-none" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
+              <div className="hidden text-xs sm:block" style={{ color: "#6b3a40" }}>Selected lines, men's and women's</div>
+            </div>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a href="/shop-clean" className="rounded-sm px-7 py-3 text-base tracking-wider text-black hover:brightness-110" style={{ background: `linear-gradient(180deg,#f6d86a,${GOLD})`, fontFamily: ANTON, boxShadow: "0 8px 22px rgba(0,0,0,.4)" }} data-testid="button-shop-sale">{upcoming ? "SHOP NOW" : "SHOP THE SALE"}</a>
+            <a href="/shop-clean" className="rounded-sm border px-7 py-3 text-base tracking-wider hover:bg-white/10" style={{ borderColor: CREAM, color: CREAM, fontFamily: ANTON }}>SHOP ALL PRODUCTS</a>
           </div>
-          <p className="mt-4 max-w-2xl text-[11px] leading-snug text-white/55">{upcoming ? "Starts at midnight on Boxing Day. " : ""}No codes needed. Discounts are applied automatically at checkout. The extra saving applies to full-price items only and cannot be combined with other discount codes. Online only. Retail network purchases excluded. T&amp;Cs apply.</p>
+          <p className="mt-3 max-w-2xl text-[10px] leading-snug text-white/55">{upcoming ? "Starts at midnight on Boxing Day. " : ""}No codes needed. Discounts are applied automatically at checkout. The extra saving applies to full-price items only and cannot be combined with other discount codes. Online only. Retail network purchases excluded. T&amp;Cs apply.</p>
         </div>
 
         {/* photos and gloves on large screens */}
-        <div className="relative hidden h-[30rem] md:block lg:h-[34rem]" aria-hidden="true">
-          <HexPhoto src="/sale/knockout-duo.jpg" className="left-[4%] top-8 aspect-[0.866/1] w-[76%]" style={{ height: "auto" }} />
-          <Bow className="absolute left-[calc(4%+38%-3.2rem)] top-[-0.2rem] w-24 lg:w-28" />
-          <HexPhoto src="/sale/knockout-train.jpg" className="bottom-0 right-0 aspect-[0.866/1] w-[50%]" style={{ height: "auto" }} />
-          <Glove className="absolute -left-6 bottom-[-6px] w-36 lg:w-44" rot={-10} />
-          <Glove className="absolute right-[-18px] top-[30%] w-24 lg:w-28" flip={-1} rot={8} />
+        <div className="relative hidden h-[26rem] md:block lg:h-[29rem]" aria-hidden="true">
+          <HexPhoto src="/sale/knockout-duo.jpg" className="left-[2%] top-6 aspect-[0.866/1] w-[70%]" style={{ height: "auto" }} />
+          <Bow className="absolute left-[calc(2%+35%-2.6rem)] top-[-0.4rem] w-20 lg:w-24" />
+          <HexPhoto src="/sale/knockout-train.jpg" className="bottom-0 right-0 aspect-[0.866/1] w-[46%]" style={{ height: "auto" }} />
+          <Glove className="absolute -left-4 bottom-[-4px] w-32 lg:w-36" rot={-10} />
+          <Glove className="absolute right-[-14px] top-[26%] w-20 lg:w-24" flip={-1} rot={8} />
         </div>
       </div>
+      <SnowDrift />
     </section>
   );
 }
