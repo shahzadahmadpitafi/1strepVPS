@@ -323,6 +323,32 @@ export function SpendOfferChip({ onSale }: { onSale: boolean }) {
   );
 }
 
+/** A small note under the price on a product page: how this item takes part in the offer. */
+export function SpendOfferProductNote({ onSale }: { onSale: boolean }) {
+  const offer = useSpendOffer();
+  if (!offer || (!offer.active && !offer.upcoming) || !offer.tiers?.length) return null;
+  const live = !!offer.active;
+  const tiers = [...offer.tiers].sort((a, b) => a.spend - b.spend);
+  return (
+    <div className="mt-3 rounded-md px-3 py-2.5" data-testid="spend-offer-product-note" style={{ border: `1px solid ${GOLD}99`, background: `linear-gradient(135deg, ${WINE}, #1c0609)`, color: "#fff" }}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-base leading-none tracking-wide" style={{ fontFamily: ANTON, color: GOLD }}>THE DOUBLE KNOCKOUT</span>
+        <span className="rounded-sm px-1.5 py-0.5 text-[10px] font-bold text-black" style={{ background: GOLD }}>{live ? "BOXING DAY OFFER" : "FROM 26 DEC"}</span>
+      </div>
+      <p className="mt-1.5 text-xs leading-snug text-white/90">
+        {onSale
+          ? "This is a sale item. It still counts towards your spend, so it helps you unlock the saving on your full-price items."
+          : `Spend more, save more on this and your other full-price items${live ? "" : " from midnight on 26 December"}.`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {tiers.map((t) => (
+          <span key={t.spend} className="rounded-sm px-2 py-1 text-[11px] font-bold" style={{ background: `linear-gradient(180deg,${RED_L},${RED_D})`, border: `1px solid ${GOLD}`, color: "#ffe9b8" }}>SPEND £{t.spend}+ · {t.pct}% OFF</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Slim version of the festive banner (shop page etc.): products stay visible straight away. */
 export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; salePct: number }) {
   const tiers = [...(offer.tiers || [])].sort((a, b) => a.spend - b.spend);

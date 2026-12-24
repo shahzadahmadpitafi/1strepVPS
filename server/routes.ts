@@ -115,6 +115,7 @@ import { isPromoActive, DISCOUNT_PCT as PROMO_DISCOUNT_PCT } from "@shared/promo
 import { z } from "zod";
 import { 
   sendOrderConfirmation, 
+  discountLabelForCode,
   sendShippingNotification, 
   sendDeliveryConfirmation,
   sendOrderStatusUpdate,
@@ -6960,7 +6961,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               price: item.itemTotal
             })),
             totalAmount: finalTotal,
-            shippingAddress
+            shippingAddress,
+            summary: { subtotal: serverCalculatedSubtotal, shipping: finalShipping, discounts: [{ label: discountLabelForCode(validatedCoupon?.code), amount: Number(discountAmount) || 0 }] }
           });
           console.log(`Order confirmation email sent to ${customerInfo.email}`);
         } catch (emailError) {
@@ -7336,7 +7338,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             price: item.itemTotal
           })),
           totalAmount: finalTotal,
-          shippingAddress
+          shippingAddress,
+          summary: { subtotal: serverCalculatedSubtotal, shipping: finalShipping, discounts: [{ label: discountLabelForCode(realCouponId ? coupon?.code : null), amount: couponDiscount }, { label: 'Gift voucher', amount: voucherDiscount }] }
         });
         console.log(`✅ Order confirmation email sent to ${email}`);
       } catch (emailError) {

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { SpendOfferProductNote } from "@/components/DoubleKnockout";
 import { useParams, useLocation } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import HeaderClean from '@/components/HeaderClean';
@@ -860,6 +861,8 @@ export default function ProductDetailPageClean() {
                 </div>
               </div>
 
+              <SpendOfferProductNote onSale={effectivePrices.isOnSale} />
+
               {/* Mobile Colour Selection */}
               {product.colors && product.colors.length > 0 && (
                 <div>
@@ -1068,6 +1071,8 @@ export default function ProductDetailPageClean() {
                 )}
               </div>
             </div>
+
+            <SpendOfferProductNote onSale={effectivePrices.isOnSale} />
 
             {/* Size Selection */}
             {product.sizes && product.sizes.length > 0 && (

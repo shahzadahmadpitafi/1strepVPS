@@ -189,8 +189,12 @@ function wrapOrderEmail(content: string, siteUrl: string): string {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** How a discount is named to the customer in emails. */
+export const discountLabelForCode = (code?: string | null) => (String(code || '').trim().toUpperCase() === 'DOUBLEKNOCKOUT' ? 'Double Knockout saving' : code ? `Discount code ${code}` : 'Discount');
+export interface OrderSummaryLines { subtotal: number; shipping: number; discounts: Array<{ label: string; amount: number }> }
+
 // Order confirmation email template
-const createOrderConfirmationEmail = (orderDetails: {
+export const createOrderConfirmationEmail = (orderDetails: {
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
@@ -198,8 +202,16 @@ const createOrderConfirmationEmail = (orderDetails: {
   orderItems: Array<{ name: string; quantity: number; price: number }>;
   totalAmount: number;
   shippingAddress: string;
+  summary?: OrderSummaryLines;
 }) => {
   const siteUrl = getSiteUrl();
+  // Subtotal, savings and delivery lines, only when something was taken off (so ordinary orders look exactly as before)
+  const sm = orderDetails.summary;
+  const rowStyle = "padding:10px 16px;font-family:Inter,'Helvetica Neue',Arial,sans-serif;font-size:13px;";
+  const summaryRows = sm && sm.discounts.some((d) => d.amount > 0.004) ? `
+            <tr><td colspan="2" style="${rowStyle}color:#B0B0B0;">Subtotal</td><td style="${rowStyle}color:#B0B0B0;text-align:right;">£${sm.subtotal.toFixed(2)}</td></tr>
+            ${sm.discounts.filter((d) => d.amount > 0.004).map((d) => `<tr><td colspan="2" style="${rowStyle}color:#46c98a;font-weight:700;">${d.label}</td><td style="${rowStyle}color:#46c98a;font-weight:700;text-align:right;">&minus;£${d.amount.toFixed(2)}</td></tr>`).join('')}
+            <tr><td colspan="2" style="${rowStyle}color:#B0B0B0;">Delivery</td><td style="${rowStyle}color:#B0B0B0;text-align:right;">${sm.shipping > 0.004 ? '£' + sm.shipping.toFixed(2) : 'Free'}</td></tr>` : '';
   const itemsHtml = orderDetails.orderItems
     .map(
       (item) => `
@@ -264,7 +276,7 @@ const createOrderConfirmationEmail = (orderDetails: {
             </tr>
           </thead>
           <tbody>${itemsHtml}</tbody>
-          <tfoot>
+          <tfoot>${summaryRows}
             <tr style="background-color:#161616;border-top:1px solid #3A3A3A;">
               <td colspan="2" style="padding:16px;font-family:Inter,'Helvetica Neue',Arial,sans-serif;font-size:13px;font-weight:700;color:#ffffff;">Order Total</td>
               <td style="padding:16px;font-family:Inter,'Helvetica Neue',Arial,sans-serif;font-size:20px;font-weight:800;color:#FAFAF8;text-align:right;">£${orderDetails.totalAmount.toFixed(2)}</td>
@@ -459,6 +471,7 @@ export const sendOrderConfirmation = async (orderDetails: {
   orderItems: Array<{ name: string; quantity: number; price: number }>;
   totalAmount: number;
   shippingAddress: string;
+  summary?: OrderSummaryLines;
 }) => {
   console.log('📧 sendOrderConfirmation called for:', orderDetails.customerEmail, 'Order:', orderDetails.orderNumber);
   try {
