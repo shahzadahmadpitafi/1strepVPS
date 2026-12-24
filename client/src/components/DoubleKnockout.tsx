@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
  * Spend-more-save-more offer ("Double Knockout"). It only shows while the server says an offer is running
  * (server/doubleKnockout.ts), so nothing has to be switched by hand. The discount itself is worked out by the server.
  *
- * Preview (design check before the offer is switched on): open the site, then in the browser console run
- *   localStorage.setItem("knockoutPreview", "1")   and reload.   Remove with   localStorage.removeItem("knockoutPreview")
- * It only changes what THIS browser shows (the banner); no discount is ever applied by it.
+ * Preview (design check before the offer is switched on): open  https://1strep.com/?knockoutPreview=1  in your browser.
+ * Turn it off again with  https://1strep.com/?knockoutPreview=0 . It only changes what THIS browser shows (the banner and a red
+ * "preview only" strip); no discount is ever applied by it.
  */
 export interface SpendTier { spend: number; pct: number }
 export interface SpendOffer { active: boolean; name?: string; startsAt?: string; endsAt?: string; tiers?: SpendTier[]; preview?: boolean }
@@ -25,7 +25,14 @@ const HEX = "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)";
 export function useSpendOffer(): SpendOffer | undefined {
   const { data } = useQuery<SpendOffer>({ queryKey: ["/api/spend-offer"], refetchInterval: 60_000, staleTime: 30_000 });
   let preview = false;
-  try { preview = typeof window !== "undefined" && window.localStorage.getItem("knockoutPreview") === "1"; } catch { /* ignore */ }
+  try {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("knockoutPreview");
+      if (q === "1") window.localStorage.setItem("knockoutPreview", "1");
+      if (q === "0") window.localStorage.removeItem("knockoutPreview");
+      preview = window.localStorage.getItem("knockoutPreview") === "1";
+    }
+  } catch { /* ignore */ }
   if (!data?.active && preview) {
     return { active: true, preview: true, name: "Preview", startsAt: "2026-12-26T00:00:00Z", endsAt: "2027-01-01T00:00:00Z", tiers: [{ spend: 50, pct: 15 }, { spend: 100, pct: 20 }, { spend: 150, pct: 25 }] };
   }
