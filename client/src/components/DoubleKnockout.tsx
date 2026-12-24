@@ -397,15 +397,15 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
 
       <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-5 px-5 pb-12 pt-[4.4rem] md:grid-cols-[1.25fr_0.75fr] md:gap-8 md:pb-14 md:pt-[5.2rem]">
         <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>
+          <div className="relative z-20 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold tracking-[0.22em] md:mb-4 md:text-xs" style={{ color: GOLD, textShadow: "0 1px 6px rgba(0,0,0,.6)" }}>
             <span>MERRY CHRISTMAS FROM 1STREP</span>
             <span className="text-white/30">|</span>
             <span>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"}</span>
             <span className="text-white/30">|</span><span>ONLINE ONLY</span>
           </div>
 
-          <div className="mt-1 leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "clamp(2.8rem, 7vw, 4.6rem)", textShadow: "0 3px 18px rgba(0,0,0,.45)", transform: "rotate(-3deg)", transformOrigin: "left bottom" }}>Boxing Day</div>
-          <h2 className="-mt-2 leading-[0.9] md:-mt-3" style={{ fontFamily: ANTON, letterSpacing: "0.01em", textShadow: "0 4px 22px rgba(0,0,0,.4)" }}>
+          <div className="my-2 md:my-3"><span className="inline-block leading-[1.2]" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "clamp(2.8rem, 7vw, 4.6rem)", textShadow: "0 3px 18px rgba(0,0,0,.45)", transform: "rotate(-2deg)", transformOrigin: "left center" }}>Boxing Day</span></div>
+          <h2 className="leading-[0.9]" style={{ fontFamily: ANTON, letterSpacing: "0.01em", textShadow: "0 4px 22px rgba(0,0,0,.4)" }}>
             <span className="block text-[2.8rem] sm:text-6xl md:text-[4.4rem]">THE DOUBLE</span>
             <span className="block text-[2.8rem] sm:text-6xl md:text-[4.4rem]" style={{ color: GOLD }}>KNOCKOUT</span>
           </h2>
