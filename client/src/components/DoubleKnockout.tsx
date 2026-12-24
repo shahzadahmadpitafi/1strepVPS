@@ -341,10 +341,10 @@ export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; sal
         <div className="flex items-center gap-3 md:gap-4">
           <Glove className="hidden w-14 md:block" rot={-8} />
           <div className="text-center md:text-left">
-            <div className="text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"} · ONLINE ONLY</div>
-            <div className="flex items-baseline justify-center gap-3 md:justify-start">
+            <div className="mb-1.5 text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"} · ONLINE ONLY</div>
+            <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:justify-center sm:gap-3 md:justify-start">
               <span className="shrink-0 whitespace-nowrap leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
-              <span className="whitespace-nowrap text-2xl leading-none sm:text-3xl md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
+              <span className="whitespace-nowrap text-[1.7rem] leading-none sm:text-3xl md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
             </div>
             <div className="mt-1 text-xs" style={{ color: CREAM }}>{salePct > 0 ? `Up to ${Math.round(salePct)}% off selected lines, plus ` : ""}spend more, save more. Sale items count towards your spend.</div>
           </div>
