@@ -82,6 +82,17 @@ export async function getActiveOffer(): Promise<{ id: number; name: string; star
   } catch { return null; }
 }
 
+/** An armed offer that has not started yet but starts within the next 3 days (drives the "starts at midnight" teaser banner). */
+export async function getUpcomingOffer(): Promise<{ id: number; name: string; startsAt: string; endsAt: string; tiers: Tier[] } | null> {
+  try {
+    const r: any = (await db.execute(sql`SELECT id, name, starts_at, ends_at, tiers FROM spend_offers WHERE status = 'armed' AND starts_at > NOW() AND starts_at <= NOW() + INTERVAL '3 days' AND ends_at > starts_at ORDER BY starts_at LIMIT 1`)).rows[0];
+    if (!r) return null;
+    const tiers: Tier[] = (Array.isArray(r.tiers) ? r.tiers : []).map((t: any) => ({ spend: Number(t.spend), pct: Number(t.pct) })).filter((t: Tier) => t.spend > 0 && t.pct > 0);
+    if (tiers.length === 0) return null;
+    return { id: r.id, name: r.name, startsAt: new Date(r.starts_at).toISOString(), endsAt: new Date(r.ends_at).toISOString(), tiers };
+  } catch { return null; }
+}
+
 /** Turns basket items into priced lines using the REAL database prices. Returns null when the offer cannot apply to this basket. */
 export async function loadLines(items: QuoteItem[]): Promise<PricedLine[] | null> {
   const lines: PricedLine[] = [];
@@ -138,8 +149,11 @@ export function registerSpendOfferRoutes(app: Express, auth: RequestHandler, adm
   // Public: is an offer running, and what are the tiers? (drives the banner)
   app.get("/api/spend-offer", async (_req, res) => {
     const o = await getActiveOffer();
-    res.setHeader("Cache-Control", "public, max-age=30");
-    res.json(o ? { active: true, name: o.name, startsAt: o.startsAt, endsAt: o.endsAt, tiers: o.tiers } : { active: false });
+    res.setHeader("Cache-Control", "public, max-age=20");
+    if (o) return res.json({ active: true, name: o.name, startsAt: o.startsAt, endsAt: o.endsAt, tiers: o.tiers });
+    // not started yet: the website can show a "starts at midnight" teaser, but no discount exists until it starts
+    const u = await getUpcomingOffer();
+    res.json(u ? { active: false, upcoming: true, name: u.name, startsAt: u.startsAt, endsAt: u.endsAt, tiers: u.tiers } : { active: false });
   });
 
   // Public: what does this basket get? (drives the "spend £X more" message in the basket)

@@ -25,14 +25,14 @@ export function useActiveSale() {
 export function SaleOrHero({ children }: { children: React.ReactNode }) {
   const { on } = useActiveSale();
   const offer = useSpendOffer();
-  return on || offer?.active ? <SaleBanner /> : <>{children}</>;
+  return on || offer?.active || offer?.upcoming ? <SaleBanner /> : <>{children}</>;
 }
 
 export default function SaleBanner({ compact = false }: { compact?: boolean }) {
   const { on, data } = useActiveSale();
   const offer = useSpendOffer();
   // The Boxing Day "Double Knockout" banner takes over while that offer runs (it also shows the selected-lines sale when one is running)
-  if (offer?.active) return <DoubleKnockoutBanner offer={offer} salePct={data?.active ? data.maxPct ?? 0 : 0} compact={compact} />;
+  if (offer?.active || offer?.upcoming) return <DoubleKnockoutBanner offer={offer} salePct={offer.active && data?.active ? data.maxPct ?? 0 : 0} compact={compact} />;
   if (!on) return null;
   return (
     <a
