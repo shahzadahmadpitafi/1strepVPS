@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 
@@ -106,23 +106,25 @@ export function SpendOfferNudge({ items }: { items: BasketItem[] }) {
 
 /* ───────────────────────────── festive artwork ───────────────────────────── */
 function Glove({ flip = 1, rot = 0, className = "", style }: { flip?: 1 | -1; rot?: number; className?: string; style?: React.CSSProperties }) {
+  const u = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const g1 = `${u}a`, g2 = `${u}b`, g3 = `${u}c`;
   return (
     <svg viewBox="0 0 240 264" className={className} style={{ transform: `scaleX(${flip}) rotate(${rot}deg)`, overflow: "visible", filter: "drop-shadow(0 10px 18px rgba(0,0,0,.55)) drop-shadow(0 0 2px rgba(255,200,120,.6))", ...style }} aria-hidden="true">
       <defs>
-        <radialGradient id="dkg1" cx="35%" cy="25%" r="85%"><stop offset="0" stopColor={RED_L} /><stop offset=".55" stopColor={RED} /><stop offset="1" stopColor={RED_D} /></radialGradient>
-        <linearGradient id="dkg2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#e9dcc0" /><stop offset=".5" stopColor={CREAM} /><stop offset="1" stopColor="#d8c8a6" /></linearGradient>
-        <linearGradient id="dkg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6d86a" /><stop offset="1" stopColor={GOLD_D} /></linearGradient>
+        <radialGradient id={g1} cx="35%" cy="25%" r="85%"><stop offset="0" stopColor={RED_L} /><stop offset=".55" stopColor={RED} /><stop offset="1" stopColor={RED_D} /></radialGradient>
+        <linearGradient id={g2} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#e9dcc0" /><stop offset=".5" stopColor={CREAM} /><stop offset="1" stopColor="#d8c8a6" /></linearGradient>
+        <linearGradient id={g3} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6d86a" /><stop offset="1" stopColor={GOLD_D} /></linearGradient>
       </defs>
-      <path d="M66 196 H186 L192 252 Q190 258 182 258 H70 Q62 258 60 252 Z" fill="url(#dkg2)" />
-      <path d="M54 152 C28 112 38 58 84 32 C128 8 196 20 214 68 C230 108 220 156 192 178 L188 204 H70 L68 178 C62 172 57 162 54 152 Z" fill="url(#dkg1)" />
+      <path d="M66 196 H186 L192 252 Q190 258 182 258 H70 Q62 258 60 252 Z" fill={`url(#${g2})`} />
+      <path d="M54 152 C28 112 38 58 84 32 C128 8 196 20 214 68 C230 108 220 156 192 178 L188 204 H70 L68 178 C62 172 57 162 54 152 Z" fill={`url(#${g1})`} stroke="#ffd7a0" strokeOpacity=".7" strokeWidth="2.5" />
       <path d="M58 150 C30 154 12 130 20 108 C28 88 54 88 66 102 C74 112 74 134 66 146 Z" fill={RED_D} />
       <path d="M58 146 C38 148 24 130 30 114 C36 100 52 100 60 110" fill="none" stroke={RED_L} strokeWidth="3" opacity=".55" strokeLinecap="round" />
       <ellipse cx="108" cy="62" rx="34" ry="16" fill="#fff" opacity=".3" transform="rotate(-28 108 62)" />
       <path d="M92 118 C130 126 170 118 200 96" fill="none" stroke="#00000033" strokeWidth="3" strokeDasharray="7 6" strokeLinecap="round" />
       <path d="M80 170 H182" fill="none" stroke="#00000033" strokeWidth="3" strokeDasharray="7 6" strokeLinecap="round" />
-      <rect x="60" y="214" width="132" height="22" fill="url(#dkg3)" />
-      <path d="M126 225 C96 196 66 214 82 238 C96 250 118 240 126 225 Z" fill="url(#dkg3)" stroke={GOLD_D} strokeWidth="1.5" />
-      <path d="M126 225 C156 196 186 214 170 238 C156 250 134 240 126 225 Z" fill="url(#dkg3)" stroke={GOLD_D} strokeWidth="1.5" />
+      <rect x="60" y="214" width="132" height="22" fill={`url(#${g3})`} />
+      <path d="M126 225 C96 196 66 214 82 238 C96 250 118 240 126 225 Z" fill={`url(#${g3})`} stroke={GOLD_D} strokeWidth="1.5" />
+      <path d="M126 225 C156 196 186 214 170 238 C156 250 134 240 126 225 Z" fill={`url(#${g3})`} stroke={GOLD_D} strokeWidth="1.5" />
       <circle cx="126" cy="226" r="11" fill="#f6d86a" stroke={GOLD_D} strokeWidth="2" />
       <path d="M146 214 C158 188 184 190 192 200 C182 214 160 222 146 214 Z" fill={GREEN} stroke={GREEN_D} strokeWidth="1.5" />
       <path d="M148 216 C150 236 172 252 190 248 C192 232 174 214 148 216 Z" fill={GREEN} stroke={GREEN_D} strokeWidth="1.5" />
@@ -135,7 +137,7 @@ function Bauble({ size = 56, len = 70, col = "red", className = "", style }: { s
   const base = col === "red" ? RED : col === "green" ? GREEN : GOLD;
   const light = col === "red" ? RED_L : col === "green" ? "#35a268" : "#f6d86a";
   const dark = col === "red" ? RED_D : col === "green" ? GREEN_D : GOLD_D;
-  const gid = `dkb-${col}`;
+  const gid = `${useId().replace(/[^a-zA-Z0-9]/g, "")}${col}`;
   const h = len + size * 1.15;
   return (
     <svg width={size} height={h} viewBox={`0 0 ${size} ${h}`} className={className} style={{ overflow: "visible", ...style }} aria-hidden="true">
@@ -150,12 +152,13 @@ function Bauble({ size = 56, len = 70, col = "red", className = "", style }: { s
 }
 
 function Bow({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
+  const u = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg viewBox="0 0 120 72" className={className} style={{ overflow: "visible", filter: "drop-shadow(0 4px 6px rgba(0,0,0,.45))", ...style }} aria-hidden="true">
-      <defs><linearGradient id="dkbw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6d86a" /><stop offset="1" stopColor={GOLD_D} /></linearGradient></defs>
-      <path d="M60 34 C30 2 2 14 10 40 C18 60 50 52 60 34 Z" fill="url(#dkbw)" stroke={GOLD_D} strokeWidth="1.5" />
-      <path d="M60 34 C90 2 118 14 110 40 C102 60 70 52 60 34 Z" fill="url(#dkbw)" stroke={GOLD_D} strokeWidth="1.5" />
-      <path d="M56 40 L36 70 L50 66 L58 52 Z" fill="url(#dkbw)" stroke={GOLD_D} strokeWidth="1.2" /><path d="M64 40 L84 70 L70 66 L62 52 Z" fill="url(#dkbw)" stroke={GOLD_D} strokeWidth="1.2" />
+      <defs><linearGradient id={`${u}w`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6d86a" /><stop offset="1" stopColor={GOLD_D} /></linearGradient></defs>
+      <path d="M60 34 C30 2 2 14 10 40 C18 60 50 52 60 34 Z" fill={`url(#${u}w)`} stroke={GOLD_D} strokeWidth="1.5" />
+      <path d="M60 34 C90 2 118 14 110 40 C102 60 70 52 60 34 Z" fill={`url(#${u}w)`} stroke={GOLD_D} strokeWidth="1.5" />
+      <path d="M56 40 L36 70 L50 66 L58 52 Z" fill={`url(#${u}w)`} stroke={GOLD_D} strokeWidth="1.2" /><path d="M64 40 L84 70 L70 66 L62 52 Z" fill={`url(#${u}w)`} stroke={GOLD_D} strokeWidth="1.2" />
       <circle cx="60" cy="36" r="11" fill="#f6d86a" stroke={GOLD_D} strokeWidth="2" />
     </svg>
   );
