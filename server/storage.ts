@@ -613,7 +613,7 @@ export interface IStorage {
   createCoupon(coupon: InsertCoupon): Promise<Coupon>;
   updateCoupon(id: string, updates: Partial<Coupon>): Promise<Coupon | undefined>;
   deleteCoupon(id: string): Promise<void>;
-  validateCoupon(code: string, subtotal: number, userId?: string, cartItems?: Array<{ productId: string; quantity: number }>): Promise<{
+  validateCoupon(code: string, subtotal: number, userId?: string, cartItems?: Array<{ productId: string; quantity: number; size?: string | null; color?: string | null; storefrontSlug?: string | null; resellerId?: string | null }>): Promise<{
     valid: boolean;
     coupon?: Coupon;
     error?: string;
@@ -3226,7 +3226,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(coupons).where(eq(coupons.id, id));
   }
 
-  async validateCoupon(code: string, subtotal: number, userId?: string, cartItems?: Array<{ productId: string; quantity: number }>): Promise<{
+  async validateCoupon(code: string, subtotal: number, userId?: string, cartItems?: Array<{ productId: string; quantity: number; size?: string | null; color?: string | null; storefrontSlug?: string | null; resellerId?: string | null }>): Promise<{
     valid: boolean;
     coupon?: Coupon;
     error?: string;
@@ -3236,9 +3236,15 @@ export class DatabaseStorage implements IStorage {
     restrictedProductId?: string;
     restrictedProductName?: string;
   }> {
+    // The reserved spend-more-save-more code is priced from the basket by its own module (see doubleKnockout.ts)
+    if (String(code).trim().toUpperCase() === "DOUBLEKNOCKOUT") {
+      const { knockoutCouponResult } = await import("./doubleKnockout");
+      return await knockoutCouponResult(cartItems as any, (c: string) => this.getCouponByCode(c)) as any;
+    }
+
     // Get coupon by code (case-insensitive)
     const coupon = await this.getCouponByCode(code);
-    
+
     if (!coupon) {
       return { valid: false, error: "Invalid coupon code" };
     }
@@ -3362,6 +3368,13 @@ export class DatabaseStorage implements IStorage {
       } else {
         effectiveSubtotal = 0;
       }
+    }
+
+    // While a spend-more-save-more offer runs, a percentage code only reduces full-price items ("no further reductions on sale items")
+    if (coupon.type === "percentage" && restrictedIds.length === 0 && cartItems && cartItems.length > 0) {
+      const { fullPriceBaseWhileOfferRuns } = await import("./doubleKnockout");
+      const base = await fullPriceBaseWhileOfferRuns(cartItems as any);
+      if (base !== null) effectiveSubtotal = Math.min(effectiveSubtotal, base);
     }
 
     // Calculate discount

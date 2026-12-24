@@ -406,6 +406,14 @@ app.use((req, res, next) => {
       console.error("[Sale] Failed to start:", err);
     }
 
+    // Spend-more-save-more offers (the Boxing Day "Double Knockout"): see doubleKnockout.ts
+    try {
+      const { ensureSpendOfferTables } = await import("./doubleKnockout");
+      await ensureSpendOfferTables();
+    } catch (err) {
+      console.error("[SpendOffer] Failed to start:", err);
+    }
+
     // Royal Mail Click & Drop: send orders out, pull tracking numbers back (see royalMailClickDrop.ts)
     try {
       const { ensureClickDropColumns, startClickDropSync } = await import("./royalMailClickDrop");

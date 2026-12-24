@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { sortSizes } from "@/lib/utils";
 import { convertToDirectUrl } from "@/lib/imageUtils";
+import { SpendOfferNudge } from "@/components/DoubleKnockout";
 
 const sizeCharts = {
   tops: {
@@ -463,6 +464,7 @@ export default function Cart() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <SpendOfferNudge items={cartItems} />
                   {/* Free Shipping Progress */}
                   {freeShippingEnabled && subtotal < freeShippingThreshold && (
                     <div className="bg-muted/50 rounded-lg p-3">

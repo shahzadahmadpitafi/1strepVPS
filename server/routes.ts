@@ -13,6 +13,7 @@ import { eq, desc, asc, sql, gte, lte, and, ne, or, isNull, isNotNull, inArray }
 import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth } from "./middleware/auth";
 import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
+import { registerSpendOfferRoutes } from "./doubleKnockout";
 import { registerKlaviyoRoutes } from "./klaviyo";
 import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
 import { registerInfluencerReportRoutes } from "./influencerReports";
@@ -6392,7 +6393,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (coupon?.code) {
         console.log(`Validating coupon code: ${coupon.code} for subtotal: ${serverCalculatedSubtotal}`);
-        const couponValidation = await storage.validateCoupon(coupon.code, serverCalculatedSubtotal, userId);
+        // While a spend-more-save-more offer runs (or for its own code) the server prices the discount from the basket itself
+        const { getActiveOffer, KNOCKOUT_CODE } = await import("./doubleKnockout");
+        const needBasket = String(coupon.code).trim().toUpperCase() === KNOCKOUT_CODE || !!(await getActiveOffer());
+        const couponValidation = await storage.validateCoupon(coupon.code, serverCalculatedSubtotal, userId, needBasket ? validatedCartItems.map((i: any) => ({ productId: i.productId, quantity: i.quantity, size: i.size, color: i.color, storefrontSlug: i.storefrontSlug, resellerId: i.resellerId })) : undefined);
         console.log('Coupon validation result:', couponValidation);
         if (couponValidation.valid && couponValidation.coupon) {
           validatedCoupon = couponValidation.coupon;
@@ -22973,6 +22977,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
 
   // Add inventory (incoming stock)
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
+  registerSpendOfferRoutes(app, requireAuth, requireAdmin);
   registerKlaviyoRoutes(app, requireAuth, requireAdmin);
   registerInfluencerProgrammeRoutes(app, requireAuth, requireAdmin);
   registerInfluencerPayPalRoutes(app, requireAuth, requireAdmin);

@@ -18,6 +18,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { convertToDirectUrl } from "@/lib/imageUtils";
 import SquarePayment from "@/components/SquarePayment";
 import GiftVoucherBox, { looksLikeVoucher } from "@/components/GiftVoucherBox";
+import { KNOCKOUT_CODE, useSpendOffer } from "@/components/DoubleKnockout";
 
 declare global {
   namespace JSX {
@@ -103,6 +104,36 @@ export default function Checkout() {
     minPurchaseAmount?: number;
     discountAmount?: number;
   } | null>(null);
+
+  // Spend-more-save-more offer ("Double Knockout"): while it runs it is applied automatically (the server prices it from
+  // the basket). Only one discount code works at a time, so a code or referral the customer chooses replaces it.
+  const spendOffer = useSpendOffer();
+  const offerOn = !!spendOffer?.active;
+  const isKnockoutApplied = String(appliedCoupon?.coupon?.code || "").toUpperCase() === KNOCKOUT_CODE;
+  const otherDiscountChosen = (!!appliedCoupon && !isKnockoutApplied) || !!appliedReferral;
+  const basketSig = cartItems.map((i) => `${i.productId}|${i.size}|${i.color}|${i.quantity}|${i.storefrontSlug ?? ""}|${i.resellerId ?? ""}`).join(",");
+  useEffect(() => {
+    if (!offerOn || otherDiscountChosen) {
+      if (isKnockoutApplied) { setAppliedCoupon(null); setCouponCode(""); }
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await apiRequest("POST", "/api/coupons/validate", {
+          code: KNOCKOUT_CODE,
+          subtotal,
+          cartItems: cartItems.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, color: i.color, storefrontSlug: i.storefrontSlug, resellerId: i.resellerId })),
+        });
+        const d: CouponValidation = await r.json();
+        if (cancelled) return;
+        if (d.valid) { setAppliedCoupon(d); setCouponCode(KNOCKOUT_CODE); }
+        else if (isKnockoutApplied) { setAppliedCoupon(null); setCouponCode(""); }
+      } catch { /* leave the basket as it is; the normal total still works */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerOn, basketSig, subtotal, otherDiscountChosen, isKnockoutApplied]);
   
   // Payment method selection - "square" (card + Apple Pay + Google Pay), "paypal", "klarna", "clearpay"
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<"square" | "paypal" | "klarna" | "clearpay">("square");
@@ -277,10 +308,13 @@ export default function Checkout() {
     onSuccess: (response: any) => {
       response.json().then((data: CouponValidation) => {
         if (data.valid) {
+          const replacing = isKnockoutApplied;
           setAppliedCoupon(data);
           toast({
             title: "Coupon applied!",
-            description: `Coupon "${couponCode}" has been applied to your order.`,
+            description: replacing
+              ? `Coupon "${couponCode}" has been applied. It replaces the Double Knockout saving, because offers cannot be combined.`
+              : `Coupon "${couponCode}" has been applied to your order.`,
           });
         } else {
           toast({
@@ -321,6 +355,10 @@ export default function Checkout() {
   };
 
   const handleRemoveCoupon = () => {
+    if (isKnockoutApplied) {
+      toast({ title: "Double Knockout", description: "This saving is applied automatically. Enter a different discount code if you would rather use that instead." });
+      return;
+    }
     setAppliedCoupon(null);
     setCouponCode("");
     toast({
@@ -1242,7 +1280,7 @@ export default function Checkout() {
                         <div className="flex items-center gap-2">
                           <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                           <span className="text-sm font-medium text-green-700 dark:text-green-300">
-                            {appliedCoupon.coupon?.code}
+                            {isKnockoutApplied ? "Double Knockout saving applied" : appliedCoupon.coupon?.code}
                           </span>
                         </div>
                         <Button
@@ -1678,7 +1716,7 @@ export default function Checkout() {
                         <div className="flex items-center gap-2">
                           <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                           <span className="text-sm font-medium text-green-700 dark:text-green-300">
-                            {appliedCoupon.coupon?.code}
+                            {isKnockoutApplied ? "Double Knockout saving applied" : appliedCoupon.coupon?.code}
                           </span>
                         </div>
                         <Button
@@ -1757,7 +1795,7 @@ export default function Checkout() {
                     </div>
                     {discountAmount > 0 && (
                       <div className="flex justify-between text-sm text-green-600 dark:text-green-400">
-                        <span>Coupon Discount</span>
+                        <span>{isKnockoutApplied ? "Double Knockout saving" : "Coupon Discount"}</span>
                         <span data-testid="text-discount">-£{discountAmount.toFixed(2)}</span>
                       </div>
                     )}

@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { type Product } from "@shared/schema";
 import { convertToDirectUrl } from "@/lib/imageUtils";
+import { SpendOfferNudge } from "@/components/DoubleKnockout";
 
 interface CartSheetProps {
   children?: React.ReactNode;
@@ -318,6 +319,7 @@ export default function CartSheet({ children }: CartSheetProps) {
 
             {/* Cart Summary - Compact clean design */}
             <div className="border-t bg-muted/30 -mx-6 px-6 pt-4 pb-5">
+              <div className="mb-3 empty:hidden"><SpendOfferNudge items={cartItems} /></div>
               {/* Free shipping progress */}
               {freeShippingEnabled && subtotal < freeShippingThreshold && (
                 <div className="mb-4 p-3 bg-primary/5 border border-primary/20 rounded-lg" data-testid="free-shipping-message">
