@@ -113,6 +113,27 @@ const eq = (a: number, b: number) => Math.abs(a - b) < 0.005;
     check("10% code during the offer applies to full-price items only", v.valid && eq(v.discountAmount, (ra + rc) * 0.1), `got ${v.discountAmount} want ${((ra + rc) * 0.1).toFixed(2)}`);
     v = await storage.validateCoupon(code, spend, undefined, undefined);
     check("10% code with no basket info behaves as before (whole subtotal)", v.valid && eq(v.discountAmount, spend * 0.1));
+    // ── the order the customer completes after paying: a forged discount from the browser is capped by the server ──
+    if (process.env.PORT && process.env.PORT !== "5000") {
+      const BASE = "http://127.0.0.1:" + process.env.PORT;
+      const items = [A, B, C].map((p) => ({ productId: p.id, quantity: 1, size: null, color: null, name: "Test item", price: p.retail_price }));
+      const info = { firstName: "Knockout", lastName: "Tester", email: "voucher-test@example.com", phone: "", address: "1 Test Street", city: "Testville", postalCode: "T1 1ST", country: "UK" };
+      const forged = 60;
+      const rr = await fetch(BASE + "/api/orders/create-confirmed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        customerInfo: info, cartItems: items, subtotal: spend, shipping: 0, total: spend - forged, paymentMethod: "square", squarePaymentId: "FAKE-KO-" + Date.now(),
+        coupon: { id: coup.id, code: KNOCKOUT_CODE, discountAmount: forged, shippingDiscountAmount: 0 } }) });
+      const ord: any = (await db.execute(sql`SELECT id, discount_amount FROM customer_orders WHERE customer_first_name = 'Knockout' AND lower(customer_email) = 'voucher-test@example.com' ORDER BY order_date DESC LIMIT 1`)).rows[0];
+      check("order is saved after payment", rr.status === 201 && !!ord, "(status " + rr.status + ")");
+      check("a forged £" + forged + " discount is capped to what the offer allows", !!ord && eq(Number(ord.discount_amount), expTier.discount), `saved ${ord?.discount_amount} want ${expTier.discount}`);
+      if (ord) {
+        await db.execute(sql`DELETE FROM coupon_redemptions WHERE order_id = ${ord.id}`);
+        await db.execute(sql`UPDATE coupons SET current_uses = GREATEST(current_uses - 1, 0) WHERE id = ${coup.id}`);
+        await db.execute(sql`DELETE FROM customer_order_status_history WHERE order_id = ${ord.id}`);
+        await db.execute(sql`DELETE FROM customer_order_items WHERE order_id = ${ord.id}`);
+        await db.execute(sql`DELETE FROM customer_orders WHERE id = ${ord.id}`);
+      }
+      await db.execute(sql`DELETE FROM admin_notifications WHERE created_at > NOW() - INTERVAL '10 minutes' AND message LIKE '%Knockout Tester%'`);
+    } else out.push("SKIP  create-confirmed cap (set PORT to the staging server's port to run it)");
     await db.execute(sql`UPDATE spend_offers SET status = 'cancelled' WHERE status = 'armed'`);
     v = await storage.validateCoupon(code, spend, undefined, basket(A, B, C) as any);
     check("after the offer ends the 10% code is back to the whole basket", v.valid && eq(v.discountAmount, spend * 0.1), `got ${v.discountAmount}`);

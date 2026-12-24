@@ -7167,6 +7167,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (validCoupon && validCoupon.isActive) {
           couponDiscount = coupon.discountAmount || 0;
           shippingDiscount = coupon.shippingDiscountAmount || 0;
+          // The spend-more-save-more saving is worked out by the server from the basket: never more than that
+          const { KNOCKOUT_CODE: KO_CODE, quoteForCart } = await import("./doubleKnockout");
+          if (String(validCoupon.code).trim().toUpperCase() === KO_CODE) {
+            const q: any = await quoteForCart(validatedCartItems.map((i: any) => ({ productId: i.productId, quantity: i.quantity, size: i.size, color: i.color, storefrontSlug: i.storefrontSlug, resellerId: i.resellerId })));
+            if (q.active) couponDiscount = q.applies ? Math.min(couponDiscount, q.discount) : 0;
+          }
         }
       }
 

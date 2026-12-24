@@ -17,6 +17,8 @@ import {
 } from "../giftVouchers";
 
 const BASE = "http://127.0.0.1:" + (process.env.PORT || "5000");
+// Safety: this test posts real orders to the site at BASE. It must never mix a staging database with the live site (port 5000).
+if (/_stg/.test(process.env.DATABASE_URL || "") && !(process.env.PORT && process.env.PORT !== "5000")) { console.error("Refusing to run: DATABASE_URL is a staging database but PORT is not set to the staging server (the default, 5000, is the LIVE site)."); process.exit(2); }
 const TAG = "AUTOMATED TEST2";
 const NOMAIL = "test-no-mail"; // not a valid address, so the voucher code never tries to email it
 let failed = false;
