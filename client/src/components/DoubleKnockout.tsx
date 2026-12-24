@@ -168,7 +168,7 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
             )}
             <div className="rounded-md border border-white/15 bg-white/[0.04] p-4">
               <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>{salePct > 0 ? "KNOCKOUT 2" : `UP TO ${top}% OFF EVERYTHING ELSE`}</div>
-              <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>SPEND MORE. SAVE MORE.</div>
+              <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>SPEND MORE.<br />SAVE MORE.</div>
               <p className="mt-2 text-xs text-white/70 md:text-sm">Unlock up to {top}% off all your full-price items.</p>
               <div className="mt-3 grid grid-cols-3 gap-2">
                 {tiers.map((t) => (
