@@ -139,7 +139,7 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
       </svg>
       {offer.preview && <div className="relative z-10 bg-red-700 py-1 text-center text-xs font-bold tracking-widest">PREVIEW ONLY. NOT LIVE. NOBODY ELSE CAN SEE THIS.</div>}
 
-      <div className={`relative mx-auto grid max-w-7xl items-center gap-6 px-5 md:grid-cols-[1.2fr_0.8fr] md:gap-10 ${pad}`}>
+      <div className={`relative mx-auto grid max-w-7xl items-center gap-6 px-5 md:grid-cols-[1.3fr_0.7fr] md:gap-8 ${pad}`}>
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold tracking-[0.22em] md:text-sm" style={{ color: GOLD }}>
             <span>BOXING DAY SALE</span>
@@ -162,19 +162,20 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
             {salePct > 0 && (
               <div className="rounded-md border border-white/15 bg-white/[0.04] p-4">
                 <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>KNOCKOUT 1</div>
-                <div className="mt-1 text-4xl leading-none md:text-5xl" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
+                <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
                 <p className="mt-2 text-xs text-white/70 md:text-sm">Selected lines across our men's and women's collections.</p>
               </div>
             )}
             <div className="rounded-md border border-white/15 bg-white/[0.04] p-4">
-              <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>{salePct > 0 ? "KNOCKOUT 2" : "SPEND MORE. SAVE MORE."}</div>
-              <div className="mt-1 text-4xl leading-none md:text-5xl" style={{ fontFamily: ANTON }}>UP TO {top}% OFF MORE</div>
-              <p className="mt-2 text-xs text-white/70 md:text-sm">Unlock a bigger discount on all your full-price items.</p>
+              <div className="text-[11px] font-bold tracking-[0.2em]" style={{ color: GOLD }}>{salePct > 0 ? "KNOCKOUT 2" : `UP TO ${top}% OFF EVERYTHING ELSE`}</div>
+              <div className="mt-1 text-4xl leading-[0.95] md:text-[2.6rem]" style={{ fontFamily: ANTON }}>SPEND MORE. SAVE MORE.</div>
+              <p className="mt-2 text-xs text-white/70 md:text-sm">Unlock up to {top}% off all your full-price items.</p>
               <div className="mt-3 grid grid-cols-3 gap-2">
                 {tiers.map((t) => (
                   <div key={t.spend} className="rounded-sm py-2 text-center text-black" style={{ background: GOLD }}>
                     <div className="text-[10px] font-bold tracking-wider md:text-[11px]">SPEND £{t.spend}+</div>
-                    <div className="text-2xl leading-none md:text-3xl" style={{ fontFamily: ANTON }}>{t.pct}% OFF</div>
+                    <div className="text-[2rem] leading-none md:text-4xl" style={{ fontFamily: ANTON }}>{t.pct}%</div>
+                    <div className="text-[10px] font-bold tracking-[0.25em]">OFF</div>
                   </div>
                 ))}
               </div>
