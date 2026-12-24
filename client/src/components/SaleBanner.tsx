@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { DoubleKnockoutBanner, useSpendOffer } from "@/components/DoubleKnockout";
+import { DoubleKnockoutBanner, useSpendOffer, useSpendOfferLoading } from "@/components/DoubleKnockout";
 
 /**
  * Black Friday banner. It only shows while a sale campaign is running (the server switches it on at the start time
@@ -25,7 +25,11 @@ export function useActiveSale() {
 export function SaleOrHero({ children }: { children: React.ReactNode }) {
   const { on } = useActiveSale();
   const offer = useSpendOffer();
-  return on || offer?.active || offer?.upcoming ? <SaleBanner /> : <>{children}</>;
+  const loading = useSpendOfferLoading();
+  if (on || offer?.active || offer?.upcoming) return <SaleBanner />;
+  // First visit during the Boxing Day campaign: hold the space in the same festive colours while the answer arrives, so the old banner never flashes
+  if (loading && Date.now() < Date.UTC(2027, 0, 2)) return <div aria-hidden="true" className="min-h-[56rem] w-full md:min-h-[46rem]" style={{ background: "linear-gradient(135deg,#5c0a16 0%,#240810 50%,#0b1f17 100%)" }} />;
+  return <>{children}</>;
 }
 
 export default function SaleBanner({ compact = false }: { compact?: boolean }) {

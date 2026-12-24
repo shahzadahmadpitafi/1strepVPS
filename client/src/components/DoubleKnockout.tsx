@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 
@@ -23,8 +23,39 @@ const GOLD = "#e2b93b", GOLD_D = "#a8821b", RED = "#c8102e", RED_D = "#8e0a1f", 
 const ANTON = "'Anton', 'Impact', 'Arial Narrow', sans-serif";
 const SCRIPT = "'Great Vibes', 'Brush Script MT', cursive";
 
+// The last answer from the server is remembered in this browser, so on a repeat visit the banner is there on the very first
+// paint (no flash of the old homepage banner). It is always re-checked with the server straight away.
+const OFFER_CACHE_KEY = "dk_offer_v1";
+function readOfferCache(): { data: SpendOffer; at: number } | undefined {
+  try {
+    if (typeof window === "undefined") return undefined;
+    const j = JSON.parse(window.localStorage.getItem(OFFER_CACHE_KEY) || "null");
+    if (!j?.data || typeof j.at !== "number" || Date.now() - j.at > 6 * 3600 * 1000) return undefined;
+    return j;
+  } catch { return undefined; }
+}
+/** Poll quickly around the start and end moments so the page flips by itself within a few seconds of midnight. */
+function offerRefetchMs(d?: SpendOffer): number {
+  const now = Date.now();
+  const near = (iso?: string) => !!iso && Math.abs(new Date(iso).getTime() - now) < 150_000;
+  return near(d?.startsAt) || near(d?.endsAt) ? 4_000 : 60_000;
+}
+function useSpendOfferQuery() {
+  const cached = useMemo(readOfferCache, []);
+  const q = useQuery<SpendOffer>({
+    queryKey: ["/api/spend-offer"], staleTime: 20_000,
+    initialData: cached?.data, initialDataUpdatedAt: cached?.at,
+    refetchInterval: (query: any) => offerRefetchMs(query?.state?.data),
+  });
+  useEffect(() => {
+    if (q.data && q.isFetched) { try { window.localStorage.setItem(OFFER_CACHE_KEY, JSON.stringify({ data: q.data, at: Date.now() })); } catch { /* ignore */ } }
+  }, [q.data, q.isFetched]);
+  return q;
+}
+/** True until the very first answer has arrived (only when nothing is remembered). */
+export function useSpendOfferLoading() { return useSpendOfferQuery().isLoading; }
 export function useSpendOffer(): SpendOffer | undefined {
-  const { data } = useQuery<SpendOffer>({ queryKey: ["/api/spend-offer"], refetchInterval: 60_000, staleTime: 20_000 });
+  const { data } = useSpendOfferQuery();
   let preview = false;
   try {
     if (typeof window !== "undefined") {
