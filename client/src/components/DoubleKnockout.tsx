@@ -395,7 +395,7 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
       <div className="pointer-events-none absolute right-[12%] top-0 hidden lg:block"><div className="dk-sway" style={{ animationDelay: "-2s" }}><Bauble size={44} len={110} col="green" /></div></div>
       <div className="pointer-events-none absolute right-[19%] top-0 hidden lg:block"><div className="dk-sway" style={{ animationDelay: "-3.5s" }}><Bauble size={52} len={44} col="gold" /></div></div>
 
-      <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-5 px-5 pb-12 pt-14 md:grid-cols-[1.25fr_0.75fr] md:gap-8 md:pb-14 md:pt-16">
+      <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-5 px-5 pb-12 pt-[4.4rem] md:grid-cols-[1.25fr_0.75fr] md:gap-8 md:pb-14 md:pt-[5.2rem]">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>
             <span>MERRY CHRISTMAS FROM 1STREP</span>
