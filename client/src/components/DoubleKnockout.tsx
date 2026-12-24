@@ -343,8 +343,8 @@ export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; sal
           <div className="text-center md:text-left">
             <div className="text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"} · ONLINE ONLY</div>
             <div className="flex items-baseline justify-center gap-3 md:justify-start">
-              <span className="leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
-              <span className="text-3xl leading-none md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
+              <span className="shrink-0 whitespace-nowrap leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
+              <span className="whitespace-nowrap text-2xl leading-none sm:text-3xl md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
             </div>
             <div className="mt-1 text-xs" style={{ color: CREAM }}>{salePct > 0 ? `Up to ${Math.round(salePct)}% off selected lines, plus ` : ""}spend more, save more. Sale items count towards your spend.</div>
           </div>
@@ -434,8 +434,8 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
 
           <div className="mt-5 max-w-xl">
             <div className="flex items-baseline justify-between gap-3">
-              <div className="text-2xl leading-none md:text-3xl" style={{ fontFamily: ANTON }}>SPEND MORE. <span style={{ color: GOLD }}>SAVE MORE.</span></div>
-              <div className="text-[11px] font-bold tracking-[0.14em]" style={{ color: CREAM }}>UP TO {top}% OFF</div>
+              <div className="whitespace-nowrap text-xl leading-none sm:text-2xl md:text-3xl" style={{ fontFamily: ANTON }}>SPEND MORE. <span style={{ color: GOLD }}>SAVE MORE.</span></div>
+              <div className="hidden text-[11px] font-bold tracking-[0.14em] sm:block" style={{ color: CREAM }}>UP TO {top}% OFF</div>
             </div>
             <div className="mt-2.5 grid grid-cols-3 gap-2.5">
               {tiers.map((t) => <Tag key={t.spend} top={`SPEND £${t.spend}+`} pct={t.pct} />)}
