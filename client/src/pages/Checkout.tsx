@@ -114,7 +114,7 @@ export default function Checkout() {
   const basketSig = cartItems.map((i) => `${i.productId}|${i.size}|${i.color}|${i.quantity}|${i.storefrontSlug ?? ""}|${i.resellerId ?? ""}`).join(",");
   useEffect(() => {
     if (!offerOn || otherDiscountChosen) {
-      if (isKnockoutApplied) { setAppliedCoupon(null); setCouponCode(""); }
+      if (isKnockoutApplied) setAppliedCoupon(null);
       return;
     }
     let cancelled = false;
@@ -127,8 +127,8 @@ export default function Checkout() {
         });
         const d: CouponValidation = await r.json();
         if (cancelled) return;
-        if (d.valid) { setAppliedCoupon(d); setCouponCode(KNOCKOUT_CODE); }
-        else if (isKnockoutApplied) { setAppliedCoupon(null); setCouponCode(""); }
+        if (d.valid) setAppliedCoupon(d);
+        else if (isKnockoutApplied) setAppliedCoupon(null);
       } catch { /* leave the basket as it is; the normal total still works */ }
     })();
     return () => { cancelled = true; };
@@ -478,7 +478,7 @@ export default function Checkout() {
   const removeVoucher = (code: string) => setVouchers((prev) => prev.filter((v) => v.code !== code));
   // What the server needs to know about discounts: the discount code (if any) and the voucher codes (it prices them itself)
   const couponPayload = (appliedCoupon || vouchers.length > 0) ? {
-    ...(appliedCoupon ? { id: appliedCoupon.coupon?.id, code: couponCode, discountAmount, shippingDiscountAmount } : { discountAmount: 0 }),
+    ...(appliedCoupon ? { id: appliedCoupon.coupon?.id, code: isKnockoutApplied ? KNOCKOUT_CODE : couponCode, discountAmount, shippingDiscountAmount } : { discountAmount: 0 }),
     ...(vouchers.length > 0 ? { vouchers: vouchers.map((v) => v.code), voucherDiscount } : {}),
   } : undefined;
 
@@ -1255,7 +1255,8 @@ export default function Checkout() {
                       <Tag className="h-3.5 w-3.5" />
                       Discount Code
                     </Label>
-                    {!appliedCoupon ? (
+                    {(!appliedCoupon || isKnockoutApplied) ? (
+                      <div>
                       <div className="flex gap-2">
                         <Input
                           placeholder="Enter code"
@@ -1274,6 +1275,8 @@ export default function Checkout() {
                         >
                           {validateCouponMutation.isPending ? "..." : "Apply"}
                         </Button>
+                      </div>
+                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Double Knockout saving applied automatically. A discount code entered here replaces it.</p>}
                       </div>
                     ) : (
                       <div className="flex items-center justify-between p-2.5 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
@@ -1691,7 +1694,8 @@ export default function Checkout() {
                       <Tag className="h-4 w-4" />
                       Discount Code
                     </Label>
-                    {!appliedCoupon ? (
+                    {(!appliedCoupon || isKnockoutApplied) ? (
+                      <div>
                       <div className="flex gap-2">
                         <Input
                           placeholder="Enter coupon code"
@@ -1710,6 +1714,8 @@ export default function Checkout() {
                         >
                           {validateCouponMutation.isPending ? "Checking..." : "Apply"}
                         </Button>
+                      </div>
+                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Double Knockout saving applied automatically. A discount code entered here replaces it.</p>}
                       </div>
                     ) : (
                       <div className="flex items-center justify-between p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg min-h-11">
