@@ -298,8 +298,8 @@ export function SpendOfferPromoBar() {
       style={{ background: `linear-gradient(90deg, ${WINE}, ${RED_D} 50%, ${WINE})`, borderBottom: `1px solid ${GOLD}99` }}>
       <style>{CSS}</style>
       {/* wide screens: centred; small screens: scrolling ticker */}
-      <div className="hidden items-center justify-center whitespace-nowrap py-2 text-[11px] tracking-[0.14em] md:flex lg:text-xs">{msg}</div>
-      <div className="md:hidden">
+      <div className="hidden items-center justify-center whitespace-nowrap py-2 text-[11px] tracking-[0.12em] lg:flex xl:text-xs xl:tracking-[0.14em]">{msg}</div>
+      <div className="lg:hidden">
         <div className="dk-ticker flex w-max items-center whitespace-nowrap py-2 text-[11px] tracking-[0.12em]">
           <span className="inline-flex items-center pr-12">{msg}</span><span className="inline-flex items-center pr-12" aria-hidden="true">{msg}</span>
         </div>
@@ -397,11 +397,10 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
 
       <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-5 px-5 pb-12 pt-[4.4rem] md:grid-cols-[1.25fr_0.75fr] md:gap-8 md:pb-14 md:pt-[5.2rem]">
         <div>
-          <div className="relative z-20 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold tracking-[0.22em] md:mb-4 md:text-xs" style={{ color: GOLD, textShadow: "0 1px 6px rgba(0,0,0,.6)" }}>
+          <div className="relative z-20 mb-3 flex flex-col gap-y-1 text-[11px] font-bold tracking-[0.2em] md:mb-4 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:text-xs md:tracking-[0.22em]" style={{ color: GOLD, textShadow: "0 1px 6px rgba(0,0,0,.6)" }}>
             <span>MERRY CHRISTMAS FROM 1STREP</span>
-            <span className="text-white/30">|</span>
-            <span>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"}</span>
-            <span className="text-white/30">|</span><span>ONLINE ONLY</span>
+            <span className="hidden text-white/30 md:inline">|</span>
+            <span>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"}<span className="mx-2 text-white/30">|</span>ONLINE ONLY</span>
           </div>
 
           <div className="my-2 md:my-3"><span className="inline-block leading-[1.2]" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "clamp(2.8rem, 7vw, 4.6rem)", textShadow: "0 3px 18px rgba(0,0,0,.45)", transform: "rotate(-2deg)", transformOrigin: "left center" }}>Boxing Day</span></div>
