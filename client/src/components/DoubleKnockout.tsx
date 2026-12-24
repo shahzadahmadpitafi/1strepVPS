@@ -337,19 +337,19 @@ export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; sal
       <Snow />
       <Lights />
       {offer.preview && <div className="relative z-20 bg-black/80 py-1 text-center text-xs font-bold tracking-widest" style={{ color: GOLD }}>PREVIEW ONLY. NOT LIVE. NOBODY ELSE CAN SEE THIS.</div>}
-      <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-center gap-4 px-5 pb-9 pt-12 md:flex-row md:justify-between md:gap-6 md:pb-10 md:pt-14">
+      <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-center gap-4 px-5 pb-9 pt-12 lg:flex-row lg:justify-between lg:gap-6 lg:pb-10 lg:pt-14">
         <div className="flex items-center gap-3 md:gap-4">
-          <Glove className="hidden w-14 md:block" rot={-8} />
-          <div className="text-center md:text-left">
+          <Glove className="hidden w-14 lg:block" rot={-8} />
+          <div className="text-center lg:text-left">
             <div className="mb-1.5 text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || "BOXING DAY SALE"} · ONLINE ONLY</div>
-            <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:justify-center sm:gap-3 md:justify-start">
-              <span className="shrink-0 whitespace-nowrap leading-none" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
+            <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:justify-center sm:gap-3 lg:justify-start">
+              <span className="mb-1 shrink-0 whitespace-nowrap leading-[1.15]" style={{ fontFamily: SCRIPT, color: GOLD, fontSize: "2.6rem" }}>Boxing Day</span>
               <span className="whitespace-nowrap text-[1.7rem] leading-none sm:text-3xl md:text-4xl" style={{ fontFamily: ANTON }}>THE DOUBLE <span style={{ color: GOLD }}>KNOCKOUT</span></span>
             </div>
             <div className="mt-1 text-xs" style={{ color: CREAM }}>{salePct > 0 ? `Up to ${Math.round(salePct)}% off selected lines, plus ` : ""}spend more, save more. Sale items count towards your spend.</div>
           </div>
         </div>
-        <div className="grid w-full max-w-md grid-cols-3 gap-2 md:w-[24rem] md:max-w-none">
+        <div className="grid w-full max-w-md grid-cols-3 gap-2 lg:w-[24rem] lg:max-w-none">
           {tiers.map((t) => <Tag key={t.spend} top={`SPEND £${t.spend}+`} pct={t.pct} small />)}
         </div>
         <div className="flex items-center gap-3">
@@ -365,7 +365,7 @@ export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; sal
           ) : (
             <div className="text-center text-[11px] font-bold tracking-[0.14em]" style={{ color: CREAM }}>NO CODES NEEDED<br /><span style={{ color: GOLD }}>APPLIED AT CHECKOUT</span></div>
           )}
-          <Glove className="hidden w-14 md:block" flip={-1} rot={8} />
+          <Glove className="hidden w-14 lg:block" flip={-1} rot={8} />
         </div>
       </div>
       <SnowDrift />
