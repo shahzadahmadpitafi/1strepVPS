@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { sortSizes } from "@/lib/utils";
 import { convertToDirectUrl } from "@/lib/imageUtils";
-import { SpendOfferNudge } from "@/components/DoubleKnockout";
+import { SpendOfferNudge, useSpendSaving } from "@/components/DoubleKnockout";
 
 const sizeCharts = {
   tops: {
@@ -44,6 +44,8 @@ const sizeCharts = {
 
 export default function Cart() {
   const { cartItems, updateQuantity, removeItem, clearCart, subtotal, shipping, total, freeShippingEnabled, freeShippingThreshold, isLoading } = useCart();
+  const knockoutSaving = useSpendSaving(cartItems);
+  const shownTotal = Math.max(0, total - knockoutSaving);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -492,6 +494,12 @@ export default function Cart() {
                       <span className="text-muted-foreground">Subtotal</span>
                       <span className="font-medium" data-testid="summary-subtotal">£{subtotal.toFixed(2)}</span>
                     </div>
+                    {knockoutSaving > 0 && (
+                      <div className="flex justify-between text-sm font-semibold text-green-600" data-testid="knockout-saving-row">
+                        <span>Double Knockout saving</span>
+                        <span>-£{knockoutSaving.toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Shipping</span>
                       {shipping === 0 ? (
@@ -503,7 +511,7 @@ export default function Cart() {
                     <Separator />
                     <div className="flex justify-between items-center">
                       <span className="font-semibold">Total</span>
-                      <span className="text-2xl font-bold text-primary" data-testid="summary-total">£{total.toFixed(2)}</span>
+                      <span className="text-2xl font-bold text-primary" data-testid="summary-total">£{shownTotal.toFixed(2)}</span>
                     </div>
                   </div>
 

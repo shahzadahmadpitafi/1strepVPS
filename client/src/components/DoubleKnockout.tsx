@@ -88,6 +88,12 @@ export function useSpendQuote(items: BasketItem[]) {
   return data;
 }
 
+/** How much the Double Knockout takes off this basket right now (0 when the offer is off or nothing qualifies). The server prices it. */
+export function useSpendSaving(items: BasketItem[]): number {
+  const q = useSpendQuote(items);
+  return q?.active && q.applies !== false ? Math.max(0, q.discount ?? 0) : 0;
+}
+
 /** The basket message: a progress bar along the three tiers, what is unlocked, and what the next step is. */
 export function SpendOfferNudge({ items }: { items: BasketItem[] }) {
   const q = useSpendQuote(items);

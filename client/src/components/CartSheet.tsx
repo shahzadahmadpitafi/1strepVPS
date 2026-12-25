@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { type Product } from "@shared/schema";
 import { convertToDirectUrl } from "@/lib/imageUtils";
-import { SpendOfferNudge } from "@/components/DoubleKnockout";
+import { SpendOfferNudge, useSpendSaving } from "@/components/DoubleKnockout";
 
 interface CartSheetProps {
   children?: React.ReactNode;
@@ -20,6 +20,8 @@ interface CartSheetProps {
 export default function CartSheet({ children }: CartSheetProps) {
   const [open, setOpen] = useState(false);
   const { cartItems, updateQuantity, removeItem, clearCart, totalItems, subtotal, shipping, total, freeShippingEnabled, freeShippingThreshold, addToCart } = useCart();
+  const knockoutSaving = useSpendSaving(cartItems);
+  const shownTotal = Math.max(0, total - knockoutSaving);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -345,6 +347,12 @@ export default function CartSheet({ children }: CartSheetProps) {
                   <span className="text-muted-foreground" data-testid="subtotal-label">Subtotal</span>
                   <span className="font-medium" data-testid="subtotal-amount">£{subtotal.toFixed(2)}</span>
                 </div>
+                {knockoutSaving > 0 && (
+                  <div className="flex justify-between text-sm font-semibold text-green-600" data-testid="knockout-saving-row">
+                    <span>Double Knockout saving</span>
+                    <span>-£{knockoutSaving.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground" data-testid="shipping-label">Shipping</span>
                   <span className="font-medium" data-testid="shipping-amount">
@@ -357,7 +365,7 @@ export default function CartSheet({ children }: CartSheetProps) {
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t">
                   <span className="font-semibold" data-testid="total-label">Total</span>
-                  <span className="text-xl font-bold" data-testid="total-amount">£{total.toFixed(2)}</span>
+                  <span className="text-xl font-bold" data-testid="total-amount">£{shownTotal.toFixed(2)}</span>
                 </div>
               </div>
 
@@ -368,7 +376,7 @@ export default function CartSheet({ children }: CartSheetProps) {
                   onClick={() => handleNavigate('/checkout')}
                   data-testid="button-checkout"
                 >
-                  Checkout · £{total.toFixed(2)}
+                  Checkout · £{shownTotal.toFixed(2)}
                 </Button>
                 <div className="flex gap-2">
                   <Button 
