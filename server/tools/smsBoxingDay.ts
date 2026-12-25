@@ -12,7 +12,7 @@ import { sql } from "drizzle-orm";
 import { ensureSmsMarketingTables } from "../smsMarketing";
 
 const CAMPAIGN = "boxing_day_2026";
-const BODY = "1stRep: Boxing Day sale, now to 31 Dec. Spend £50+ save 15%, £100+ save 20%, £150+ save 25%. Shop: https://1strep.com Reply STOP to opt out";
+const BODY = "1stRep: Boxing Day sale starts at midnight, runs to 31 Dec. Spend £50+ save 15%, £100+ save 20%, £150+ save 25%. https://1strep.com Reply STOP to opt out";
 const args = process.argv.slice(2);
 const SEND = args.includes("--send");
 const limit = args.includes("--limit") ? parseInt(args[args.indexOf("--limit") + 1]) : Infinity;
