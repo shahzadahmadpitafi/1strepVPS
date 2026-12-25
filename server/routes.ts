@@ -14,6 +14,7 @@ import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth
 import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
 import { registerSpendOfferRoutes } from "./doubleKnockout";
+import { registerAttributionRoutes, recordOrderAttribution } from "./orderAttribution";
 import { registerKlaviyoRoutes } from "./klaviyo";
 import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
 import { registerInfluencerReportRoutes } from "./influencerReports";
@@ -6602,6 +6603,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           referralProcessed: false,
         }).returning();
         
+        // Where did this order come from (campaign link)? Best-effort, never blocks the order
+        recordOrderAttribution(customerOrder[0].id, req).catch(() => {});
+
         // Create order items
         for (const item of validatedCartItems) {
           await db.insert(customerOrderItems).values({
@@ -7264,6 +7268,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }).returning();
 
       const orderId = order[0].id;
+      recordOrderAttribution(orderId, req).catch(() => {}); // campaign source, best-effort
 
       // Take the voucher money off the code now that the order exists (atomic, so one balance can never be spent twice)
       for (const vl of voucherLines) {
@@ -22987,6 +22992,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   // Add inventory (incoming stock)
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
   registerSpendOfferRoutes(app, requireAuth, requireAdmin);
+  registerAttributionRoutes(app, requireAuth, requireAdmin);
   registerKlaviyoRoutes(app, requireAuth, requireAdmin);
   registerInfluencerProgrammeRoutes(app, requireAuth, requireAdmin);
   registerInfluencerPayPalRoutes(app, requireAuth, requireAdmin);

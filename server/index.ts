@@ -406,6 +406,14 @@ app.use((req, res, next) => {
       console.error("[Sale] Failed to start:", err);
     }
 
+    // Order source tracking (which campaign link an order came from): see orderAttribution.ts
+    try {
+      const { ensureAttributionColumns } = await import("./orderAttribution");
+      await ensureAttributionColumns();
+    } catch (err) {
+      console.error("[Attribution] Failed to start:", err);
+    }
+
     // Spend-more-save-more offers (the Boxing Day "Double Knockout"): see doubleKnockout.ts
     try {
       const { ensureSpendOfferTables } = await import("./doubleKnockout");
