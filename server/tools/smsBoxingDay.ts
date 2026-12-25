@@ -22,7 +22,7 @@ async function audience() {
     SELECT DISTINCT ON (key) key, phone FROM (
       SELECT right(regexp_replace(customer_phone,'[^0-9]','','g'),10) AS key, customer_phone AS phone, order_date
       FROM customer_orders
-      WHERE is_paid AND channel IN ('website','shop_square_pos') AND coalesce(status,'') NOT IN ('refunded','cancelled')
+      WHERE is_paid AND channel IN ('website','shop_square_pos') AND coalesce(status::text,'') NOT IN ('refunded','cancelled')
         AND order_date > now() - interval '24 months' AND customer_phone IS NOT NULL
         AND lower(coalesce(customer_email,'')) NOT LIKE '%@example.com' AND lower(coalesce(customer_email,'')) NOT LIKE 'voucher-test%'
     ) o WHERE key ~ '^7[0-9]{9}$'
