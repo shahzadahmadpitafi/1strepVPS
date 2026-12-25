@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import HeaderClean from '@/components/HeaderClean';
 import { SaleOrHero } from '@/components/SaleBanner';
+import BoxingDayPicks from '@/components/BoxingDayPicks';
 import HeroClean from '@/components/HeroClean';
 import ProductCardClean from '@/components/ProductCardClean';
 import CategoryCardClean from '@/components/CategoryCardClean';
@@ -211,6 +212,8 @@ export default function HomeCleanMinimal() {
         slideDuration={slideDuration}
       />
       </SaleOrHero>
+      {/* Boxing Day: best sellers right under the banner (only while the Double Knockout is on or about to start) */}
+      <BoxingDayPicks />
 
       {/* Dynamic Product Sections - Automatically Ordered by Popularity */}
       {orderedSections.map((section, index) => {
