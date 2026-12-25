@@ -17190,6 +17190,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.send(emptyTwiml());
       }
 
+      // STOP (and similar) = marketing opt-out: remember it so no marketing text is ever sent to this number again
+      let optedOut = false;
+      try {
+        const { isOptOutMessage, recordOptOut, ensureSmsMarketingTables } = await import("./smsMarketing");
+        if (isOptOutMessage(body)) { await ensureSmsMarketingTables(); await recordOptOut(normalisePhone(fromRaw), "sms_reply", body); optedOut = true; }
+      } catch (e: any) { console.error("[SMS opt-out] could not record:", e?.message || e); }
+
       const variants = phoneVariants(normalisePhone(fromRaw));
 
       const [matchedReseller] = await db.select({ id: resellers.id, businessName: resellers.businessName })
@@ -17262,6 +17269,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.set('Content-Type', 'text/xml');
+      if (optedOut) {
+        const { OPT_OUT_REPLY } = await import("./smsMarketing");
+        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Message>${OPT_OUT_REPLY}</Message></Response>`);
+      }
       res.send(emptyTwiml());
     } catch (error: any) {
       console.error('Twilio inbound SMS webhook error:', error);

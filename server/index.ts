@@ -406,6 +406,14 @@ app.use((req, res, next) => {
       console.error("[Sale] Failed to start:", err);
     }
 
+    // Marketing text opt-outs + send log: see smsMarketing.ts
+    try {
+      const { ensureSmsMarketingTables } = await import("./smsMarketing");
+      await ensureSmsMarketingTables();
+    } catch (err) {
+      console.error("[SMS marketing] Failed to start:", err);
+    }
+
     // Order source tracking (which campaign link an order came from): see orderAttribution.ts
     try {
       const { ensureAttributionColumns } = await import("./orderAttribution");
