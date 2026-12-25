@@ -18,7 +18,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { convertToDirectUrl } from "@/lib/imageUtils";
 import SquarePayment from "@/components/SquarePayment";
 import GiftVoucherBox, { looksLikeVoucher } from "@/components/GiftVoucherBox";
-import { KNOCKOUT_CODE, useSpendOffer } from "@/components/DoubleKnockout";
+import { KNOCKOUT_CODE, SpendOfferNudge, useSpendOffer } from "@/components/DoubleKnockout";
 
 declare global {
   namespace JSX {
@@ -1664,6 +1664,8 @@ export default function Checkout() {
                   <CardTitle>Order Summary</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* Boxing Day Double Knockout: progress to the next saving (hidden when the customer chose a different discount code, as the saving then does not apply) */}
+                  {!otherDiscountChosen && <SpendOfferNudge items={cartItems} />}
                   {/* Order Items */}
                   <div className="space-y-3">
                     {cartItems.map((item) => (
