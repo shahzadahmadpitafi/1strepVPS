@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 
@@ -144,36 +144,11 @@ export function SpendOfferNudge({ items }: { items: BasketItem[] }) {
 }
 
 
-/* ───────────────────────── gift-wrap details (black satin ribbon + bow) ───────────────────────── */
-const SATIN_V = "linear-gradient(90deg,#050505 0%,#1f1f1f 18%,#5a5a5a 38%,#262626 55%,#121212 80%,#000 100%)";
-const SATIN_H = "linear-gradient(180deg,#050505 0%,#1f1f1f 18%,#5a5a5a 38%,#262626 55%,#121212 80%,#000 100%)";
-const EDGE = "0 0 0 1px rgba(255,255,255,.4)";
-
-function GiftBow({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
-  const u = useId().replace(/[^a-zA-Z0-9]/g, "");
-  return (
-    <svg viewBox="0 0 200 124" className={className} style={{ overflow: "visible", filter: "drop-shadow(0 8px 10px rgba(0,0,0,.45))", ...style }} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${u}a`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#6a6a6a" /><stop offset=".5" stopColor="#262626" /><stop offset="1" stopColor="#000" /></linearGradient>
-        <linearGradient id={`${u}b`} x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6a6a6a" /><stop offset=".5" stopColor="#262626" /><stop offset="1" stopColor="#000" /></linearGradient>
-      </defs>
-      <path d="M98 66 C74 4 8 -2 12 52 C15 92 70 96 98 66Z" fill={`url(#${u}a)`} stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
-      <path d="M102 66 C126 4 192 -2 188 52 C185 92 130 96 102 66Z" fill={`url(#${u}b)`} stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
-      <path d="M92 68 C70 22 32 18 28 50" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="3" /><path d="M108 68 C130 22 168 18 172 50" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="3" />
-      <path d="M92 84 L66 122 L90 112 L102 86Z" fill={`url(#${u}a)`} stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" /><path d="M108 84 L134 122 L110 112 L98 86Z" fill={`url(#${u}b)`} stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" />
-      <rect x="84" y="50" width="32" height="40" rx="10" fill="#1a1a1a" stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
-    </svg>
-  );
-}
-
-/** The model photo "gift wrapped" in a black satin ribbon with a white-edged bow (same look as the Instagram posts). */
+/** The model photo for the banner (plain photo, no decoration). */
 function WrappedPhoto({ src, className = "", pos = "50% 12%" }: { src: string; className?: string; pos?: string }) {
   return (
     <div className={`relative ${className}`} aria-hidden="true">
       <img src={src} alt="" loading="eager" className="h-full w-full object-cover" style={{ objectPosition: pos }} />
-      <div className="absolute top-0 h-full" style={{ left: "7%", width: "7%", maxWidth: "3.6rem", background: SATIN_V, boxShadow: `${EDGE}, 0 0 18px rgba(0,0,0,.35)` }} />
-      <div className="absolute left-0 w-full" style={{ bottom: "11%", height: "6%", maxHeight: "3.2rem", background: SATIN_H, boxShadow: `${EDGE}, 0 6px 16px rgba(0,0,0,.4)` }} />
-      <GiftBow className="absolute w-[28%] max-w-[11rem]" style={{ left: "9.5%", bottom: "calc(11% + 0.4rem)", transform: "translate(-50%, 0)" }} />
     </div>
   );
 }
