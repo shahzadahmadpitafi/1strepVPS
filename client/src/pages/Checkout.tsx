@@ -313,7 +313,7 @@ export default function Checkout() {
           toast({
             title: "Coupon applied!",
             description: replacing
-              ? `Coupon "${couponCode}" has been applied. It replaces the Double Knockout saving, because offers cannot be combined.`
+              ? `Coupon "${couponCode}" has been applied. It replaces the Boxing Day saving, because offers cannot be combined.`
               : `Coupon "${couponCode}" has been applied to your order.`,
           });
         } else {
@@ -356,7 +356,7 @@ export default function Checkout() {
 
   const handleRemoveCoupon = () => {
     if (isKnockoutApplied) {
-      toast({ title: "Double Knockout", description: "This saving is applied automatically. Enter a different discount code if you would rather use that instead." });
+      toast({ title: "Boxing Day sale", description: "This saving is applied automatically. Enter a different discount code if you would rather use that instead." });
       return;
     }
     setAppliedCoupon(null);
@@ -1276,14 +1276,14 @@ export default function Checkout() {
                           {validateCouponMutation.isPending ? "..." : "Apply"}
                         </Button>
                       </div>
-                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Double Knockout saving applied automatically. A discount code entered here replaces it.</p>}
+                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Boxing Day saving applied automatically. A discount code entered here replaces it.</p>}
                       </div>
                     ) : (
                       <div className="flex items-center justify-between p-2.5 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
                         <div className="flex items-center gap-2">
                           <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                           <span className="text-sm font-medium text-green-700 dark:text-green-300">
-                            {isKnockoutApplied ? "Double Knockout saving applied" : appliedCoupon.coupon?.code}
+                            {isKnockoutApplied ? "Boxing Day saving applied" : appliedCoupon.coupon?.code}
                           </span>
                         </div>
                         <Button
@@ -1717,14 +1717,14 @@ export default function Checkout() {
                           {validateCouponMutation.isPending ? "Checking..." : "Apply"}
                         </Button>
                       </div>
-                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Double Knockout saving applied automatically. A discount code entered here replaces it.</p>}
+                      {isKnockoutApplied && <p className="mt-1.5 text-xs text-green-700 dark:text-green-300">Boxing Day saving applied automatically. A discount code entered here replaces it.</p>}
                       </div>
                     ) : (
                       <div className="flex items-center justify-between p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg min-h-11">
                         <div className="flex items-center gap-2">
                           <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                           <span className="text-sm font-medium text-green-700 dark:text-green-300">
-                            {isKnockoutApplied ? "Double Knockout saving applied" : appliedCoupon.coupon?.code}
+                            {isKnockoutApplied ? "Boxing Day saving applied" : appliedCoupon.coupon?.code}
                           </span>
                         </div>
                         <Button
@@ -1803,7 +1803,7 @@ export default function Checkout() {
                     </div>
                     {discountAmount > 0 && (
                       <div className="flex justify-between text-sm text-green-600 dark:text-green-400">
-                        <span>{isKnockoutApplied ? "Double Knockout saving" : "Coupon Discount"}</span>
+                        <span>{isKnockoutApplied ? "Boxing Day saving" : "Coupon Discount"}</span>
                         <span data-testid="text-discount">-£{discountAmount.toFixed(2)}</span>
                       </div>
                     )}

@@ -190,7 +190,7 @@ function wrapOrderEmail(content: string, siteUrl: string): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** How a discount is named to the customer in emails. */
-export const discountLabelForCode = (code?: string | null) => (String(code || '').trim().toUpperCase() === 'DOUBLEKNOCKOUT' ? 'Double Knockout saving' : code ? `Discount code ${code}` : 'Discount');
+export const discountLabelForCode = (code?: string | null) => (String(code || '').trim().toUpperCase() === 'DOUBLEKNOCKOUT' ? 'Boxing Day saving' : code ? `Discount code ${code}` : 'Discount');
 export interface OrderSummaryLines { subtotal: number; shipping: number; discounts: Array<{ label: string; amount: number }> }
 
 // Order confirmation email template

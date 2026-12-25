@@ -496,7 +496,7 @@ export default function Cart() {
                     </div>
                     {knockoutSaving > 0 && (
                       <div className="flex justify-between text-sm font-semibold text-green-600" data-testid="knockout-saving-row">
-                        <span>Double Knockout saving</span>
+                        <span>Boxing Day saving</span>
                         <span>-£{knockoutSaving.toFixed(2)}</span>
                       </div>
                     )}

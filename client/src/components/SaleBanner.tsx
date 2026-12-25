@@ -28,7 +28,7 @@ export function SaleOrHero({ children }: { children: React.ReactNode }) {
   const loading = useSpendOfferLoading();
   if (on || offer?.active || offer?.upcoming) return <SaleBanner />;
   // First visit during the Boxing Day campaign: hold the space in the same festive colours while the answer arrives, so the old banner never flashes
-  if (loading && Date.now() < Date.UTC(2027, 0, 2)) return <div aria-hidden="true" className="min-h-[56rem] w-full md:min-h-[46rem]" style={{ background: "linear-gradient(135deg,#5c0a16 0%,#240810 50%,#0b1f17 100%)" }} />;
+  if (loading && Date.now() < Date.UTC(2027, 0, 2)) return <div aria-hidden="true" className="min-h-[56rem] w-full md:min-h-[46rem]" style={{ background: "#0a0a0a" }} />;
   return <>{children}</>;
 }
 
