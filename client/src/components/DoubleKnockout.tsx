@@ -19,8 +19,8 @@ interface Quote {
 type BasketItem = { productId: string; quantity: number; size?: string | null; color?: string | null; storefrontSlug?: string; resellerId?: string };
 
 export const KNOCKOUT_CODE = "DOUBLEKNOCKOUT";
-// 1stRep brand: near-black, off-white and gold only; Anton for headlines, Inter for everything else.
-const BLACK = "#0a0a0a", OFFWHITE = "#f0eeeb", GOLD = "#d4af37", GOLD_L = "#ecd58a", GOLD_D = "#9a7b17";
+// 1stRep brand: black and white only; Anton for headlines, Inter for everything else. (GOLD* names kept to limit the change; they are white now.)
+const BLACK = "#0a0a0a", OFFWHITE = "#f0eeeb", GOLD = "#ffffff", GOLD_L = "#ffffff", GOLD_D = "#bdbdbd";
 const ANTON = "'Anton', 'Impact', 'Arial Narrow', sans-serif";
 const BOX_NAMES = ["SMALL BOX", "MEDIUM BOX", "BIG BOX"];
 export const SALE_NAME = "BOXING DAY SALE";
@@ -144,34 +144,35 @@ export function SpendOfferNudge({ items }: { items: BasketItem[] }) {
 }
 
 
-/* ───────────────────────── gift-wrap details (gold ribbon + bow) ───────────────────────── */
-const SATIN_V = "linear-gradient(90deg,#7a5d0c 0%,#b8932a 18%,#f3dc86 38%,#d4af37 55%,#a8821b 80%,#6e540c 100%)";
-const SATIN_H = "linear-gradient(180deg,#7a5d0c 0%,#b8932a 18%,#f3dc86 38%,#d4af37 55%,#a8821b 80%,#6e540c 100%)";
+/* ───────────────────────── gift-wrap details (black satin ribbon + bow) ───────────────────────── */
+const SATIN_V = "linear-gradient(90deg,#050505 0%,#1f1f1f 18%,#5a5a5a 38%,#262626 55%,#121212 80%,#000 100%)";
+const SATIN_H = "linear-gradient(180deg,#050505 0%,#1f1f1f 18%,#5a5a5a 38%,#262626 55%,#121212 80%,#000 100%)";
+const EDGE = "0 0 0 1px rgba(255,255,255,.4)";
 
 function GiftBow({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   const u = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg viewBox="0 0 200 124" className={className} style={{ overflow: "visible", filter: "drop-shadow(0 8px 10px rgba(0,0,0,.45))", ...style }} aria-hidden="true">
       <defs>
-        <linearGradient id={`${u}a`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6e7a8" /><stop offset=".5" stopColor={GOLD} /><stop offset="1" stopColor="#7c5f0e" /></linearGradient>
-        <linearGradient id={`${u}b`} x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6e7a8" /><stop offset=".5" stopColor={GOLD} /><stop offset="1" stopColor="#7c5f0e" /></linearGradient>
+        <linearGradient id={`${u}a`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#6a6a6a" /><stop offset=".5" stopColor="#262626" /><stop offset="1" stopColor="#000" /></linearGradient>
+        <linearGradient id={`${u}b`} x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6a6a6a" /><stop offset=".5" stopColor="#262626" /><stop offset="1" stopColor="#000" /></linearGradient>
       </defs>
-      <path d="M98 66 C74 4 8 -2 12 52 C15 92 70 96 98 66Z" fill={`url(#${u}a)`} stroke={BLACK} strokeOpacity=".55" strokeWidth="2.5" />
-      <path d="M102 66 C126 4 192 -2 188 52 C185 92 130 96 102 66Z" fill={`url(#${u}b)`} stroke={BLACK} strokeOpacity=".55" strokeWidth="2.5" />
-      <path d="M92 68 C70 22 32 18 28 50" fill="none" stroke={GOLD_D} strokeOpacity=".55" strokeWidth="3" /><path d="M108 68 C130 22 168 18 172 50" fill="none" stroke={GOLD_D} strokeOpacity=".55" strokeWidth="3" />
-      <path d="M92 84 L66 122 L90 112 L102 86Z" fill={`url(#${u}a)`} stroke={BLACK} strokeOpacity=".55" strokeWidth="2" /><path d="M108 84 L134 122 L110 112 L98 86Z" fill={`url(#${u}b)`} stroke={BLACK} strokeOpacity=".55" strokeWidth="2" />
-      <rect x="84" y="50" width="32" height="40" rx="10" fill={GOLD} stroke={BLACK} strokeOpacity=".55" strokeWidth="2.5" />
+      <path d="M98 66 C74 4 8 -2 12 52 C15 92 70 96 98 66Z" fill={`url(#${u}a)`} stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
+      <path d="M102 66 C126 4 192 -2 188 52 C185 92 130 96 102 66Z" fill={`url(#${u}b)`} stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
+      <path d="M92 68 C70 22 32 18 28 50" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="3" /><path d="M108 68 C130 22 168 18 172 50" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="3" />
+      <path d="M92 84 L66 122 L90 112 L102 86Z" fill={`url(#${u}a)`} stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" /><path d="M108 84 L134 122 L110 112 L98 86Z" fill={`url(#${u}b)`} stroke="#fff" strokeOpacity=".85" strokeWidth="2.5" />
+      <rect x="84" y="50" width="32" height="40" rx="10" fill="#1a1a1a" stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
     </svg>
   );
 }
 
-/** The model photo "gift wrapped" in a gold satin ribbon with a bow (same look as the Instagram posts). */
+/** The model photo "gift wrapped" in a black satin ribbon with a white-edged bow (same look as the Instagram posts). */
 function WrappedPhoto({ src, className = "", pos = "50% 12%" }: { src: string; className?: string; pos?: string }) {
   return (
     <div className={`relative ${className}`} aria-hidden="true">
       <img src={src} alt="" loading="eager" className="h-full w-full object-cover" style={{ objectPosition: pos }} />
-      <div className="absolute top-0 h-full" style={{ left: "7%", width: "7%", maxWidth: "3.6rem", background: SATIN_V, boxShadow: "0 0 18px rgba(0,0,0,.35)" }} />
-      <div className="absolute left-0 w-full" style={{ bottom: "11%", height: "6%", maxHeight: "3.2rem", background: SATIN_H, boxShadow: "0 6px 16px rgba(0,0,0,.4)" }} />
+      <div className="absolute top-0 h-full" style={{ left: "7%", width: "7%", maxWidth: "3.6rem", background: SATIN_V, boxShadow: `${EDGE}, 0 0 18px rgba(0,0,0,.35)` }} />
+      <div className="absolute left-0 w-full" style={{ bottom: "11%", height: "6%", maxHeight: "3.2rem", background: SATIN_H, boxShadow: `${EDGE}, 0 6px 16px rgba(0,0,0,.4)` }} />
       <GiftBow className="absolute w-[28%] max-w-[11rem]" style={{ left: "9.5%", bottom: "calc(11% + 0.4rem)", transform: "translate(-50%, 0)" }} />
     </div>
   );
@@ -223,7 +224,7 @@ function TierCols({ tiers, size = "lg" }: { tiers: SpendTier[]; size?: "sm" | "l
         <div key={t.spend} className={`text-center ${i ? "border-l border-white/25" : ""} ${size === "lg" ? "px-1.5 md:px-3" : "px-1"}`}>
           <div className={`font-bold tracking-[0.18em] ${size === "lg" ? "text-[9px] md:text-[11px]" : "text-[8px] md:text-[9px]"}`} style={{ color: GOLD }}>{BOX_NAMES[i] || `BOX ${i + 1}`}</div>
           <div className={`mt-1 font-bold tracking-[0.14em] text-white/70 ${size === "lg" ? "text-[9px] md:text-[11px]" : "text-[8px] md:text-[9px]"}`}>SPEND £{t.spend}+</div>
-          <div className={`leading-none ${size === "lg" ? "mt-1.5 text-[2.3rem] md:text-[3.2rem]" : "mt-1 text-[1.7rem] md:text-3xl"}`} style={{ fontFamily: ANTON, color: i === last ? GOLD_L : "#fff" }}>{t.pct}%</div>
+          <div className={`leading-none ${size === "lg" ? "mt-1.5 text-[2.3rem] md:text-[3.2rem]" : "mt-1 text-[1.7rem] md:text-3xl"}`} style={{ fontFamily: ANTON, color: i === last ? "#fff" : "#cfcfcf" }}>{t.pct}%</div>
           <div className={`mt-0.5 font-bold tracking-[0.25em] text-white/70 ${size === "lg" ? "text-[9px] md:text-[11px]" : "text-[8px]"}`}>OFF</div>
         </div>
       ))}
@@ -332,12 +333,12 @@ export function DoubleKnockoutStrip({ offer, salePct }: { offer: SpendOffer; sal
   return (
     <section className="relative w-full overflow-hidden text-white" aria-label="The Boxing Day sale" data-testid="sale-banner" style={{ background: BLACK, borderBottom: `3px solid ${GOLD}` }}>
       <style>{CSS}</style>
-      <div className="absolute left-0 top-0 h-full w-3 md:w-4" style={{ background: SATIN_V }} aria-hidden="true" />
+      <div className="absolute left-0 top-0 h-full w-2 md:w-3" style={{ background: "#fff" }} aria-hidden="true" />
       {offer.preview && <div className="relative z-20 bg-white/10 py-1 text-center text-xs font-bold tracking-widest" style={{ color: GOLD }}>PREVIEW ONLY. NOT LIVE. NOBODY ELSE CAN SEE THIS.</div>}
       <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-center gap-4 py-5 pl-9 pr-5 lg:flex-row lg:justify-between lg:gap-8 lg:py-6">
         <div className="text-center lg:text-left">
           <div className="mb-1.5 text-[10px] font-bold tracking-[0.22em] md:text-xs" style={{ color: GOLD }}>{upcoming ? "STARTS AT MIDNIGHT" : range || SALE_NAME} · ONLINE ONLY</div>
-          <div className="whitespace-nowrap text-[1.9rem] leading-none sm:text-4xl" style={{ fontFamily: ANTON }}>SPEND MORE. <span style={{ color: GOLD }}>SAVE MORE.</span></div>
+          <div className="whitespace-nowrap text-[1.9rem] leading-none sm:text-4xl" style={{ fontFamily: ANTON }}>SPEND MORE. <span style={{ color: "transparent", WebkitTextStroke: "1.5px #fff" }}>SAVE MORE.</span></div>
           <div className="mt-1.5 text-xs text-white/80">{salePct > 0 ? `Up to ${Math.round(salePct)}% off selected lines, plus ` : ""}Sale items count towards your spend.</div>
         </div>
         <div className="w-full max-w-md lg:w-[26rem] lg:max-w-none"><TierCols tiers={tiers} size="sm" /></div>
@@ -367,7 +368,7 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
           </div>
           <h2 className="leading-[0.92]" style={{ fontFamily: ANTON, letterSpacing: "0.005em" }}>
             <span className="block text-[3rem] sm:text-6xl md:text-[4.6rem]">SPEND MORE.</span>
-            <span className="block text-[3rem] sm:text-6xl md:text-[4.6rem]" style={{ color: GOLD }}>SAVE MORE.</span>
+            <span className="block text-[3rem] sm:text-6xl md:text-[4.6rem]" style={{ color: "transparent", WebkitTextStroke: "2px #fff" }}>SAVE MORE.</span>
           </h2>
 
           {upcoming && (
@@ -385,7 +386,7 @@ export function DoubleKnockoutBanner({ offer, salePct, compact = false }: { offe
 
           {salePct > 0 && (
             <div className="mt-4 flex max-w-xl items-center gap-3 rounded-sm px-4 py-2.5" style={{ background: OFFWHITE, color: BLACK, borderLeft: `6px solid ${GOLD}` }}>
-              <div className="text-[10px] font-bold tracking-[0.2em]" style={{ color: GOLD_D }}>SELECTED LINES</div>
+              <div className="text-[10px] font-bold tracking-[0.2em]" style={{ color: "#555" }}>SELECTED LINES</div>
               <div className="text-2xl leading-none" style={{ fontFamily: ANTON }}>UP TO {Math.round(salePct)}% OFF</div>
               <div className="hidden text-xs text-black/60 sm:block">Men's and women's</div>
             </div>
