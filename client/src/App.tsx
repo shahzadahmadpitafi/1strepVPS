@@ -68,6 +68,7 @@ import AdminDocuments from "@/pages/AdminDocuments";
 import AdminDocViewer from "@/pages/AdminDocViewer";
 import AdminInfluencerCreditsContent from "@/pages/AdminInfluencerCredits";
 import AdminMarketing from "@/pages/AdminMarketing";
+import AdminQanzakShare from "@/pages/AdminQanzakShare";
 import AdminCustomer360 from "@/pages/AdminCustomer360";
 import AdminCommissionAnalytics from "@/pages/AdminCommissionAnalytics";
 import AdminPartnerManagement from "@/pages/AdminPartnerManagement";
@@ -262,6 +263,7 @@ function Router() {
       <Route path="/guides/:slug" component={AdminDocViewer}/>
       <Route path="/admin/influencer-credits" component={AdminInfluencerCreditsPage}/>
       <Route path="/admin/marketing" component={AdminMarketing}/>
+      <Route path="/admin/qanzak-share" component={AdminQanzakShare}/>
       <Route path="/admin/commission-analytics" component={AdminCommissionAnalytics}/>
       <Route path="/admin/partner-management" component={AdminPartnerManagement}/>
       <Route path="/admin/reseller-ads" component={AdminResellerAds}/>

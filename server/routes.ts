@@ -15,6 +15,7 @@ import { stockEditGuard } from "./stockGuard";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
 import { registerSpendOfferRoutes } from "./doubleKnockout";
 import { registerAttributionRoutes, recordOrderAttribution } from "./orderAttribution";
+import { registerQanzakShareRoutes } from "./qanzakShare";
 import { registerKlaviyoRoutes } from "./klaviyo";
 import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
 import { registerInfluencerReportRoutes } from "./influencerReports";
@@ -23004,6 +23005,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   registerSaleCampaignRoutes(app, requireAuth, requireAdmin);
   registerSpendOfferRoutes(app, requireAuth, requireAdmin);
   registerAttributionRoutes(app, requireAuth, requireAdmin);
+  registerQanzakShareRoutes(app, requireAuth, requireAdmin);
   // Meta Pixel ID for the website (set META_PIXEL_ID in the server environment; nothing loads without it)
   app.get("/api/public/meta-pixel", (_req, res) => {
     const id = String(process.env.META_PIXEL_ID || "").trim();

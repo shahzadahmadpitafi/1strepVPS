@@ -194,6 +194,7 @@ export default function AdminDashboard() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "orders", label: "Orders", icon: ShoppingBag },
     { id: "reports", label: "Reports", icon: BarChart3, external: "/admin/reports" },
+    { id: "qanzak-share", label: "Qanzak Global Share", icon: PoundSterling, external: "/admin/qanzak-share" },
     { id: "resellers", label: "B2B Partners", icon: Store },
     { id: "b2b-access", label: "B2B Access", icon: Shield },
     { id: "license-requests", label: "Licence Requests", icon: Key },
