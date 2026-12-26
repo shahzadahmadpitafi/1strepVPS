@@ -87,11 +87,11 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://js.stripe.com", "https://maps.googleapis.com", "https://www.paypal.com", "https://www.sandbox.paypal.com", "https://*.paypal.com", "https://sandbox.web.squarecdn.com", "https://web.squarecdn.com"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://js.stripe.com", "https://maps.googleapis.com", "https://www.paypal.com", "https://www.sandbox.paypal.com", "https://*.paypal.com", "https://sandbox.web.squarecdn.com", "https://web.squarecdn.com", "https://connect.facebook.net"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       imgSrc: ["'self'", "data:", "blob:", "https:", "http:"],
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-      connectSrc: ["'self'", "https://api.stripe.com", "https://maps.googleapis.com", "wss:", "ws:", "https://*.paypal.com", "https://api-m.paypal.com", "https://www.paypal.com", "https://pci-connect.squareup.com", "https://connect.squareup.com"],
+      connectSrc: ["'self'", "https://api.stripe.com", "https://maps.googleapis.com", "wss:", "ws:", "https://*.paypal.com", "https://api-m.paypal.com", "https://www.paypal.com", "https://pci-connect.squareup.com", "https://connect.squareup.com", "https://www.facebook.com", "https://connect.facebook.net"],
       frameSrc: ["'self'", "https://js.stripe.com", "https://hooks.stripe.com", "https://*.paypal.com", "https://www.paypal.com", "https://www.sandbox.paypal.com", "https://pci-connect.squareup.com", "https://connect.squareup.com"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
