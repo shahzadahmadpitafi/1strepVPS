@@ -37,7 +37,7 @@ export function initMetaPixel(): Promise<void> {
     if (!pixelId) return;
     if (consented()) loadPixel();
     window.addEventListener("cookieConsentChanged", (e: any) => {
-      if (e?.detail?.marketing) loadPixel();
+      if (e?.detail?.marketing) { const first = !loaded; loadPixel(); if (first && !skipPath() && (window as any).fbq) (window as any).fbq("track", "PageView"); } // count the page they are on when they accept
       else if (loaded && (window as any).fbq) (window as any).fbq("consent", "revoke");
     });
   })();
