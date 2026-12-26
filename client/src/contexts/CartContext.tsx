@@ -1,4 +1,5 @@
 import { createContext, useContext, ReactNode } from "react";
+import { trackAddToCart } from "@/lib/metaPixel";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -163,6 +164,7 @@ export const CartProvider = ({ children }: CartProviderProps) => {
   }) => {
     try {
       await addMutation.mutateAsync(product);
+      trackAddToCart({ id: product.id, name: product.name, price: product.price, quantity: 1 });
     } catch (error: any) {
       // Parse error message to extract user-friendly info
       let errorMessage = "Failed to add item to cart";

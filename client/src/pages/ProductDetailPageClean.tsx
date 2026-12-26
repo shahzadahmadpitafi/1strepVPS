@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { trackViewContent } from "@/lib/metaPixel";
 import { SpendOfferProductNote } from "@/components/DoubleKnockout";
 import { useParams, useLocation } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -177,6 +178,7 @@ export default function ProductDetailPageClean() {
     queryKey: [`/api/products/${id}`],
     enabled: !!id,
   });
+  useEffect(() => { if (product?.id) trackViewContent({ id: product.id, name: product.name, price: parseFloat((product as any).salePrice || product.retailPrice) || undefined }); }, [product?.id]);
   
   // Dynamic SEO for product pages
   useSEO({

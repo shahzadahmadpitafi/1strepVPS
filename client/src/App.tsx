@@ -1,4 +1,5 @@
 import { Switch, Route, useLocation } from "wouter";
+import { initMetaPixel, trackPageView } from "@/lib/metaPixel";
 import { lazy, Suspense, useState, useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -306,6 +307,14 @@ function ConditionalFooter() {
   return <Footer />;
 }
 
+/** Meta Pixel page views (only when a Pixel ID is configured and the visitor accepted marketing cookies). */
+function MetaPixelTracker() {
+  const [location] = useLocation();
+  useEffect(() => { initMetaPixel(); }, []);
+  useEffect(() => { trackPageView(); }, [location]);
+  return null;
+}
+
 function RefTracker() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -330,6 +339,7 @@ function App() {
         <WishlistProvider>
           <CartProvider>
             <RefTracker />
+            <MetaPixelTracker />
             <div className="flex flex-col min-h-screen">
               <div className="flex-1">
                 <Router />

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { trackInitiateCheckout, trackPurchase } from "@/lib/metaPixel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -84,6 +85,12 @@ export default function Checkout() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [isProcessing, setIsProcessing] = useState(false);
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || cartItems.length === 0) return;
+    checkoutTracked.current = true;
+    trackInitiateCheckout(cartItems.map((i) => ({ id: i.productId, name: i.name, price: i.price, quantity: i.quantity })), subtotal);
+  }, [cartItems.length]);
   
   // Delivery method: "delivery" or "collection"
   const [deliveryMethod, setDeliveryMethod] = useState<"delivery" | "collection">("delivery");
@@ -759,6 +766,7 @@ export default function Checkout() {
       console.log('Order creation response data:', data);
 
       if (data.success) {
+        trackPurchase(String(data.order.orderNumber), orderCartItems.map((i: any) => ({ id: i.productId, name: i.name, price: i.price, quantity: i.quantity })), finalTotal);
         clearCart();
         toast({
           title: "Payment successful!",
