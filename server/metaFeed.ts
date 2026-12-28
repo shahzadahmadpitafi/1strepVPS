@@ -13,7 +13,9 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 
 const SITE = (process.env.PUBLIC_SITE_URL || "https://1strep.com").replace(/\/+$/, "");
-const abs = (u: any) => { const s = String(u || "").trim(); if (!s) return ""; return /^https?:\/\//i.test(s) ? s : SITE + (s.startsWith("/") ? s : "/" + s); };
+// Some older products still point at the retired host 1strep.qanzakglobal.com; the same files are served from the live domain.
+const abs = (u: any) => { const s = String(u || "").trim().replace(/^https?:\/\/1strep\.qanzakglobal\.com/i, SITE); if (!s) return ""; return /^https?:\/\//i.test(s) ? s : SITE + (s.startsWith("/") ? s : "/" + s); };
+const ours = (u: string) => u.startsWith(SITE + "/");
 const clean = (s: any) => String(s ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const csv = (v: any) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const gbp = (n: any) => (Math.round(Number(n) * 100) / 100).toFixed(2) + " GBP";
@@ -63,9 +65,15 @@ async function buildFeed(): Promise<{ body: string; rows: number }> {
     const colour = String(r.color || "").trim().toLowerCase();
     const same = colour ? list.filter((i) => String(i.color).trim().toLowerCase() === colour) : [];
     const ordered = [...same, ...list.filter((i) => !same.includes(i))];
-    const main = abs(ordered[0]?.url || r.image_url);
+    const sameUrls = same.map((i) => abs(i.url)).filter(Boolean);
+    const otherUrls = [...list.filter((i) => !same.includes(i)).map((i) => abs(i.url)), abs(r.image_url)].filter(Boolean);
+    // The photo of this colour always comes first (so a black hoodie never shows a grey one); within each group, photos hosted on
+    // our own site come before third-party links such as Dropbox.
+    const pr = (a: string[]) => [...a.filter(ours), ...a.filter((u) => !ours(u))];
+    const sorted = Array.from(new Set([...pr(sameUrls), ...pr(otherUrls)]));
+    const main = sorted[0];
     if (!main) continue;
-    const extra = Array.from(new Set(ordered.slice(1).map((i) => abs(i.url)).filter((u) => u && u !== main))).slice(0, 5);
+    const extra = sorted.slice(1, 6);
     const stock = Math.max(0, Number(r.stock_quantity) || 0);
     const inStock = r.vstatus === "available" && stock > 0;
     const feat = (Array.isArray(r.features) ? r.features : []).map((f: any) => clean(f).replace(/[.\s]+$/, "")).filter(Boolean).slice(0, 6);
