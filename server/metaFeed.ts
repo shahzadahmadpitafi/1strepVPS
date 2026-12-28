@@ -38,7 +38,7 @@ let cache: { at: number; body: string; rows: number } | null = null;
 async function buildFeed(): Promise<{ body: string; rows: number }> {
   const prods = (await db.execute(sql`
     SELECT p.id, p.name, COALESCE(NULLIF(trim(p.description),''), NULLIF(trim(p.detailed_description),'')) AS descr, p.category, p.gender::text AS gender,
-           p.sku AS psku, p.retail_price::numeric AS p_retail, p.sale_price::numeric AS p_sale, p.image_url, p.materials,
+           p.sku AS psku, p.retail_price::numeric AS p_retail, p.sale_price::numeric AS p_sale, p.image_url, p.materials, p.features,
            v.id AS vid, v.sku AS vsku, v.size, v.color, v.retail_price::numeric AS v_retail, v.sale_price::numeric AS v_sale, v.stock_quantity, v.status::text AS vstatus
     FROM products p JOIN product_variants v ON v.product_id = p.id
     WHERE p.is_active AND NOT p.is_deleted AND p.availability_status::text = 'available' AND v.is_active
@@ -65,10 +65,11 @@ async function buildFeed(): Promise<{ body: string; rows: number }> {
     const ordered = [...same, ...list.filter((i) => !same.includes(i))];
     const main = abs(ordered[0]?.url || r.image_url);
     if (!main) continue;
-    const extra = ordered.slice(1, 6).map((i) => abs(i.url)).filter((u) => u && u !== main);
+    const extra = Array.from(new Set(ordered.slice(1).map((i) => abs(i.url)).filter((u) => u && u !== main))).slice(0, 5);
     const stock = Math.max(0, Number(r.stock_quantity) || 0);
     const inStock = r.vstatus === "available" && stock > 0;
-    const desc = clean(r.descr) || `${clean(r.name)} by 1stRep. Premium activewear and leisurewear, designed in the UK.`;
+    const feat = (Array.isArray(r.features) ? r.features : []).map((f: any) => clean(f).replace(/[.\s]+$/, "")).filter(Boolean).slice(0, 6);
+    const desc = clean(r.descr) || (feat.length ? `${clean(r.name)} by 1stRep. ${feat.join(". ")}.` : `${clean(r.name)} by 1stRep. Premium activewear and leisurewear, designed in the UK.`);
     const row = [
       id, clean(r.name), desc.slice(0, 5000), inStock ? "in stock" : "out of stock", "new", gbp(price), sale ? gbp(sale) : "",
       `${SITE}/product/${r.id}`, main, extra.join(","), "1stRep", r.psku || r.id, r.color || "", r.size || "", GENDER[String(r.gender)] || "unisex", "adult",
