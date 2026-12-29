@@ -63,6 +63,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { AgreementEditor, PreApproveDialog, SignedCopyDialog, useAgreementInfo } from "@/components/admin/AdminInfluencerAgreement";
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
 import AdminCRM from "./AdminCRM";
@@ -1279,17 +1280,29 @@ function AdminAthleteApplications() {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/athlete-applications'] });
       toast({ title: "Application Updated", description: "The application status has been updated." });
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update application.", variant: "destructive" });
+    onError: (err: any) => {
+      const m = String(err?.message || "");
+      let detail = "Failed to update application.";
+      try { const j = JSON.parse(m.slice(m.indexOf("{"))); if (j?.error) detail = j.error; } catch {}
+      toast({ title: "Not updated", description: detail, variant: "destructive" });
     }
   });
 
-  const getStatusBadge = (status: string) => {
+  const { data: agreementInfo } = useAgreementInfo();
+  const agreementLive = !!agreementInfo?.active;
+  const [preApproveApp, setPreApproveApp] = useState<any | null>(null);
+  const [signedCopyId, setSignedCopyId] = useState<string | null>(null);
+
+  const getStatusBadge = (status: string, app?: any) => {
     switch (status) {
       case 'approved':
         return <Badge className="bg-green-500/20 text-green-600 border-green-500/30">Approved</Badge>;
       case 'rejected':
         return <Badge variant="destructive">Rejected</Badge>;
+      case 'pre_approved':
+        return app?.agreement_signed_at
+          ? <Badge className="bg-blue-500/20 text-blue-600 border-blue-500/30">Signed: ready to approve</Badge>
+          : <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">Pre-approved: awaiting signature</Badge>;
       default:
         return <Badge variant="secondary">Pending</Badge>;
     }
@@ -1315,6 +1328,10 @@ function AdminAthleteApplications() {
         </Badge>
       </div>
 
+      <AgreementEditor />
+      <PreApproveDialog app={preApproveApp} onClose={() => setPreApproveApp(null)} onDone={() => { setPreApproveApp(null); queryClient.invalidateQueries({ queryKey: ['/api/admin/athlete-applications'] }); }} />
+      <SignedCopyDialog appId={signedCopyId} onClose={() => setSignedCopyId(null)} />
+
       {applications.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -1333,7 +1350,7 @@ function AdminAthleteApplications() {
                     <CardDescription>{app.email}</CardDescription>
                   </div>
                   <div className="flex items-center gap-2">
-                    {getStatusBadge(app.status)}
+                    {getStatusBadge(app.status, app)}
                     <span className="text-xs text-muted-foreground">
                       {new Date(app.created_at).toLocaleDateString('en-GB')}
                     </span>
@@ -1368,16 +1385,36 @@ function AdminAthleteApplications() {
                   <p className="text-muted-foreground text-sm mb-1">Message</p>
                   <p className="text-sm bg-muted/50 p-3 rounded">{app.message}</p>
                 </div>
+                {app.assessment && (
+                  <p className="text-xs text-muted-foreground" data-testid={`assessment-${app.id}`}>
+                    Assessment {app.assessment.total}/10 by {app.assessment.reviewer} on {new Date(app.assessment.date).toLocaleDateString('en-GB')}
+                    {app.assessment.overrideReason ? ` (passed on override: ${app.assessment.overrideReason})` : ''}
+                    {app.agreement_signed_at ? ` · Agreement signed ${new Date(app.agreement_signed_at).toLocaleString('en-GB')}` : ''}
+                    {app.agreement_signed_at && <Button size="sm" variant="ghost" className="h-auto px-2 py-0 ml-2 text-xs underline" onClick={() => setSignedCopyId(app.id)}>View signed copy</Button>}
+                  </p>
+                )}
+                {app.status === 'pre_approved' && (
+                  <div className="flex gap-2 pt-2">
+                    <Button size="sm" onClick={() => updateMutation.mutate({ id: app.id, status: 'approved' })} disabled={updateMutation.isPending || !app.agreement_signed_at} data-testid={`approve-athlete-${app.id}`}>
+                      {app.agreement_signed_at ? 'Approve fully (release credit and code)' : 'Waiting for their signature'}
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => updateMutation.mutate({ id: app.id, status: 'rejected' })} disabled={updateMutation.isPending}>Reject</Button>
+                  </div>
+                )}
                 {app.status === 'pending' && (
                   <div className="flex gap-2 pt-2">
-                    <Button 
-                      size="sm" 
+                    {agreementLive ? (
+                      <Button size="sm" onClick={() => setPreApproveApp(app)} data-testid={`preapprove-athlete-${app.id}`}>Pre-approve</Button>
+                    ) : (
+                    <Button
+                      size="sm"
                       onClick={() => updateMutation.mutate({ id: app.id, status: 'approved' })}
                       disabled={updateMutation.isPending}
                       data-testid={`approve-athlete-${app.id}`}
                     >
                       Approve
                     </Button>
+                    )}
                     <Button 
                       size="sm" 
                       variant="destructive"

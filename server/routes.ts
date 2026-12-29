@@ -17,6 +17,7 @@ import { registerSpendOfferRoutes } from "./doubleKnockout";
 import { registerAttributionRoutes, recordOrderAttribution } from "./orderAttribution";
 import { registerQanzakShareRoutes } from "./qanzakShare";
 import { registerMetaFeedRoutes } from "./metaFeed";
+import { registerInfluencerAgreementRoutes } from "./influencerAgreement";
 import { registerKlaviyoRoutes } from "./klaviyo";
 import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
 import { registerInfluencerReportRoutes } from "./influencerReports";
@@ -721,8 +722,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const profileCheck = await db.execute(sql`
         SELECT id FROM athlete_profiles WHERE user_id = ${user.id} AND is_active = true LIMIT 1
       `);
+      // Pre-approved applicants have no profile yet but may log in to review and sign their agreement.
+      let needsAgreement = false;
       if (profileCheck.rows.length === 0) {
-        return res.status(401).json({ error: "No active influencer account found for this email." });
+        const { hasPreApprovedApplication } = await import("./influencerAgreement");
+        needsAgreement = await hasPreApprovedApplication(user.email);
+        if (!needsAgreement) return res.status(401).json({ error: "No active influencer account found for this email." });
       }
 
       // Set session
@@ -733,7 +738,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(500).json({ error: "Login failed, please try again" });
         }
         res.json({
-          user: { id: user.id, email: user.email, role: user.role }
+          user: { id: user.id, email: user.email, role: user.role },
+          needsAgreement
         });
       });
     } catch (error) {
@@ -23008,6 +23014,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   registerAttributionRoutes(app, requireAuth, requireAdmin);
   registerQanzakShareRoutes(app, requireAuth, requireAdmin);
   registerMetaFeedRoutes(app);
+  registerInfluencerAgreementRoutes(app, requireAuth, requireAdmin);
   // Meta Pixel ID for the website (set META_PIXEL_ID in the server environment; nothing loads without it)
   app.get("/api/public/meta-pixel", (_req, res) => {
     const id = String(process.env.META_PIXEL_ID || "").trim();
@@ -28721,7 +28728,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       // Check if a pending or approved application already exists for this email
       const existingApplication = await db.execute(sql`
         SELECT id, status FROM athlete_applications
-        WHERE LOWER(email) = LOWER(${email}) AND status IN ('pending', 'approved')
+        WHERE LOWER(email) = LOWER(${email}) AND status IN ('pending', 'pre_approved', 'approved')
         ORDER BY created_at DESC
         LIMIT 1
       `);
@@ -28805,7 +28812,19 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       }
       
       const application = existingApp.rows[0] as any;
-      
+
+      // Two-step approval: once the agreement is live, final approval needs a pre-approval and a signature on file.
+      if (status === 'approved' && application.status !== 'approved') {
+        const { signingGate } = await import("./influencerAgreement");
+        const gate = await signingGate(id);
+        if (gate.required && application.status !== 'pre_approved') {
+          return res.status(400).json({ error: "Pre-approve this applicant first. They then review and sign the agreement before final approval." });
+        }
+        if (gate.required && !gate.signed) {
+          return res.status(400).json({ error: "This applicant has not signed the agreement yet. Final approval (and their £100 credit) is released only after they sign." });
+        }
+      }
+
       // If approving, create user account and athlete profile
       if (status === 'approved' && application.status !== 'approved') {
         // Check if user already exists with this email

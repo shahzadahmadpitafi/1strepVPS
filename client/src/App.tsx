@@ -96,6 +96,7 @@ import Unsubscribe from "@/pages/Unsubscribe";
 import ReferralDashboard from "@/pages/ReferralDashboard";
 import TicketPortal from "@/pages/TicketPortal";
 import InfluencerLogin from "@/pages/InfluencerLogin";
+import InfluencerAgreement from "@/pages/InfluencerAgreement";
 import NotFound from "@/pages/not-found";
 import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
@@ -167,6 +168,7 @@ function Router() {
       <Route path="/athlete/dashboard" component={AthleteDashboard}/>
       <Route path="/athlete/onboarding" component={AthleteOnboarding}/>
       <Route path="/influencer-login" component={InfluencerLogin}/>
+      <Route path="/influencer-agreement" component={InfluencerAgreement}/>
       <Route path="/community" component={Community}/>
       <Route path="/events" component={Events}/>
       <Route path="/blog" component={Blog}/>

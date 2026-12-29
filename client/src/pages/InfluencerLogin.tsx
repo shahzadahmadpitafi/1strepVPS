@@ -69,8 +69,13 @@ export default function InfluencerLogin() {
         return;
       }
       await queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
-      toast({ title: "Welcome back!", description: "Redirecting to your dashboard…" });
-      navigate(redirectTo);
+      if (data.needsAgreement) {
+        toast({ title: "Welcome", description: "One last step: please review and sign your agreement." });
+        navigate("/influencer-agreement");
+      } else {
+        toast({ title: "Welcome back!", description: "Redirecting to your dashboard…" });
+        navigate(redirectTo);
+      }
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {

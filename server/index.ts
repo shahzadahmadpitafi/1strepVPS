@@ -391,6 +391,7 @@ app.use((req, res, next) => {
       await ensureVoucherTables();
       const ip = await import("./influencerProgram");
       await ip.ensureInfluencerTables();
+      await (await import("./influencerAgreement")).ensureAgreementTables();
       ip.migrateToSimpleProgramme().catch((e: any) => console.error("[Influencer] migration failed:", e?.message || e));
       (await import("./influencerPayPal")).startPayoutWatcher();
       (await import("./influencerWeekly")).startInfluencerWeeklyScheduler();
