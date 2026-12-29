@@ -81,7 +81,7 @@ If a customer returns goods or cancels, the related commission is reversed. [Con
 Either side can end this agreement by giving 7 days' written notice. If either side breaks the agreement, the other can ask for it to be put right within 7 days, and if it is not, can end the agreement. When it ends we close your code, settle what is owed and remove 1stRep content from your accounts within [a reasonable period to confirm].
 
 15. Your information
-We use your information as described in our privacy notice at ${SITE}/privacy.
+We use your information as described in our privacy notice at ${SITE}/privacy-policy.
 
 16. Law
 This agreement is governed by the law of England and Wales.`;

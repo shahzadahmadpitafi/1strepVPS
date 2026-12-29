@@ -75,8 +75,8 @@ export default function InfluencerAgreement() {
   return (
     <Shell>
       <h1 className="text-3xl font-bold mb-1">Your influencer agreement</h1>
-      <p className="text-muted-foreground mb-6">Hi {data.application!.fullName.split(" ")[0]}, please read the agreement below, tick the confirmations and sign. Contracting business: <strong>{ag.entity}</strong>. Questions: <a className="underline" href={`mailto:${ag.contactEmail}`}>{ag.contactEmail}</a>. See our <a className="underline" href="/privacy" target="_blank" rel="noreferrer">privacy notice</a>.</p>
-      <Card className="mb-6"><CardContent className="pt-6"><div className="max-h-[420px] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed pr-2" data-testid="agreement-text">{ag.body}</div>
+      <p className="text-muted-foreground mb-6">Hi {data.application!.fullName.split(" ")[0]}, please read the agreement below, tick the confirmations and sign. Contracting business: <strong>{ag.entity}</strong>. Questions: <a className="underline" href={`mailto:${ag.contactEmail}`}>{ag.contactEmail}</a>. See our <a className="underline" href="/privacy-policy" target="_blank" rel="noreferrer">privacy notice</a>.</p>
+      <Card className="mb-6"><CardContent className="pt-6"><div className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed pr-2" data-testid="agreement-text">{ag.body}</div>
         <p className="text-xs text-muted-foreground mt-3">Version {ag.label}</p></CardContent></Card>
       <Card className="mb-6"><CardHeader><CardTitle className="text-lg">Your confirmations</CardTitle><CardDescription>All of these must be ticked. Accounts on your application: {[acc.instagram && `Instagram ${acc.instagram}`, acc.tiktok && `TikTok ${acc.tiktok}`, acc.youtube && `YouTube ${acc.youtube}`].filter(Boolean).join(", ") || "none listed"}.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
