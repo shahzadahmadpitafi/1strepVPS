@@ -122,22 +122,22 @@ export function CookieConsent() {
 
   return (
     <div 
-      className="fixed bottom-0 left-0 right-0 z-50 p-4 md:p-6 animate-in slide-in-from-bottom duration-300"
+      className="fixed bottom-0 left-0 right-0 z-50 p-2 md:p-6 animate-in slide-in-from-bottom duration-300"
       data-testid="cookie-consent-banner"
     >
       <Card className="max-w-4xl mx-auto border-2 shadow-2xl">
-        <div className="p-4 md:p-6">
+        <div className="p-3 md:p-6">
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="flex items-center justify-between gap-4 mb-1 md:mb-4">
             <div className="flex items-center gap-2">
               <Cookie className="h-5 w-5 text-primary" />
-              <h2 className="text-lg md:text-xl font-bold">Cookie Settings</h2>
+              <h2 className="text-sm md:text-xl font-bold">Cookie Settings</h2>
             </div>
             <Button
               variant="ghost"
               size="icon"
               onClick={handleRejectAll}
-              className="shrink-0"
+              className="shrink-0 h-8 w-8 md:h-9 md:w-9"
               data-testid="button-close-cookie-banner"
               title="Reject all non-essential cookies"
             >
@@ -146,14 +146,15 @@ export function CookieConsent() {
           </div>
 
           {/* Main Message */}
-          <p className="text-sm text-muted-foreground mb-4">
+          <p className="text-xs md:hidden text-muted-foreground mb-2">We use essential cookies to run the shop. With your consent we also use analytics, advertising and preference cookies.</p>
+          <p className="hidden md:block text-sm text-muted-foreground mb-4">
             We use cookies to enhance your browsing experience, serve personalised content, and analyse our traffic. 
             By clicking "Accept All", you consent to our use of cookies. You can also customise your preferences or reject non-essential cookies.
           </p>
 
           {/* Detailed Settings */}
           {showDetails && (
-            <div className="space-y-3 mb-4 pt-4 border-t">
+            <div className="space-y-3 mb-4 pt-4 border-t max-h-[40vh] overflow-y-auto">
               {/* Necessary Cookies */}
               <div className="flex items-center justify-between gap-4">
                 <div className="flex-1">
@@ -227,7 +228,7 @@ export function CookieConsent() {
             variant="ghost"
             size="sm"
             onClick={() => setShowDetails(!showDetails)}
-            className="mb-4 text-xs"
+            className="mb-1 md:mb-4 h-7 md:h-8 text-xs"
             data-testid="button-toggle-cookie-details"
           >
             {showDetails ? (
@@ -244,7 +245,7 @@ export function CookieConsent() {
           </Button>
 
           {/* Action Buttons - Equal Prominence */}
-          <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+          <div className="flex flex-row flex-wrap gap-2 sm:gap-3">
             {showDetails ? (
               <>
                 <Button
@@ -295,7 +296,7 @@ export function CookieConsent() {
           </div>
 
           {/* Privacy Policy Link */}
-          <p className="text-xs text-center text-muted-foreground mt-3">
+          <p className="text-[11px] md:text-xs text-center text-muted-foreground mt-1.5 md:mt-3">
             Read our{" "}
             <Link href="/cookie-policy" className="underline hover:text-primary">
               Cookie Policy
