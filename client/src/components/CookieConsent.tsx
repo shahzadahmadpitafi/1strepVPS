@@ -122,7 +122,7 @@ export function CookieConsent() {
 
   return (
     <div 
-      className="fixed bottom-0 left-0 right-0 z-50 p-2 md:p-6 animate-in slide-in-from-bottom duration-300"
+      className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-50 p-2 md:p-6 animate-in slide-in-from-bottom duration-300"
       data-testid="cookie-consent-banner"
     >
       <Card className="max-w-4xl mx-auto border-2 shadow-2xl">
@@ -131,7 +131,7 @@ export function CookieConsent() {
           <div className="flex items-center justify-between gap-4 mb-1 md:mb-4">
             <div className="flex items-center gap-2">
               <Cookie className="h-5 w-5 text-primary" />
-              <h2 className="text-sm md:text-xl font-bold">Cookie Settings</h2>
+              <h2 className="!text-sm md:!text-xl font-bold">Cookie Settings</h2>
             </div>
             <Button
               variant="ghost"
