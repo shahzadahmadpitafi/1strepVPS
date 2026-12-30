@@ -794,17 +794,17 @@ img, video, iframe {
     }
 
     /* Make text more readable on mobile */
-    h1 {
+    h1:not([class*="text-xs"]):not([class*="text-sm"]):not([class*="text-base"]):not([class*="text-lg"]):not([class*="text-xl"]) {
       font-size: 2rem !important;
       line-height: 1.2;
     }
 
-    h2 {
+    h2:not([class*="text-xs"]):not([class*="text-sm"]):not([class*="text-base"]):not([class*="text-lg"]):not([class*="text-xl"]) {
       font-size: 1.75rem !important;
       line-height: 1.25;
     }
 
-    h3 {
+    h3:not([class*="text-xs"]):not([class*="text-sm"]):not([class*="text-base"]):not([class*="text-lg"]):not([class*="text-xl"]) {
       font-size: 1.5rem !important;
     }
 

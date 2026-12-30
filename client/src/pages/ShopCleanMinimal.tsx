@@ -413,7 +413,7 @@ export default function ShopCleanMinimal() {
         {/* Results Count */}
         <div className="mb-6">
           <p className="text-gray-600" data-testid="results-count-clean">
-            Showing {filteredProducts.length} of {products.filter(p => p.availabilityStatus === 'available').length} products
+            {siteSettings === undefined || isLoadingProducts ? "" : <>Showing {filteredProducts.length} of {products.filter(p => p.availabilityStatus === 'available').length} products</>}
             {selectedGender && ` for ${selectedGender === 'men' ? 'Men' : 'Women'}`}
             {selectedCategory !== "all" && ` in ${selectedCategory}`}
             {searchQuery && ` matching "${searchQuery}"`}
@@ -421,7 +421,7 @@ export default function ShopCleanMinimal() {
         </div>
 
         {/* Product Grid - Grouped by Category when showing all */}
-        {isLoadingProducts ? (
+        {siteSettings === undefined || isLoadingProducts ? (
           <div className="text-center py-12">
             <p className="text-gray-600 text-lg">Loading products...</p>
           </div>

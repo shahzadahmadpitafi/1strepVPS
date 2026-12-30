@@ -2769,7 +2769,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               ...product,
               // Use color-specific image only - don't fall back to product image
               // This allows frontend to show "No image" for colors without specific images
-              imageUrl: colorImage?.url || null,
+              imageUrl: colorImage?.url || (uniqueColors.length === 1 ? heroImageUrl : null),
               // Use color-specific hover image only - don't fall back
               hoverImageUrl: colorImage?.hoverUrl || null,
               // Main/primary image for hero sections

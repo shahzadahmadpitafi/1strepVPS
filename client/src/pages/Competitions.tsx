@@ -263,7 +263,7 @@ export default function Competitions() {
               placeholder="Search by name or location..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="pl-9 bg-white/5 border-white/10 text-white placeholder:text-white/20 w-60 h-9 text-sm"
+              className="text-base md:text-sm pl-9 bg-white/5 border-white/10 text-white placeholder:text-white/20 w-60 h-9 text-sm"
             />
           </div>
         </div>

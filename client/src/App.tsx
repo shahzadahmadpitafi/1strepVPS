@@ -1,6 +1,6 @@
 import { Switch, Route, useLocation } from "wouter";
 import { initMetaPixel, trackPageView } from "@/lib/metaPixel";
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect, type ComponentType } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -9,100 +9,114 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { CartProvider } from "@/contexts/CartContext";
 import { WishlistProvider } from "@/contexts/WishlistContext";
 import Home from "@/pages/Home";
-import ShopCleanMinimal from "@/pages/ShopCleanMinimal";
-import ProductDetailPageClean from "@/pages/ProductDetailPageClean";
-import TrainingPageClean from "@/pages/TrainingPageClean";
-import YogaPageClean from "@/pages/YogaPageClean";
-import StudioPageClean from "@/pages/StudioPageClean";
-import AboutUs from "@/pages/AboutUs";
-import Sustainability from "@/pages/Sustainability";
-import Careers from "@/pages/Careers";
-import Press from "@/pages/Press";
-import StoreLocatorPage from "@/pages/StoreLocatorPage";
-import AthleteProgram from "@/pages/AthleteProgram";
-import AthleteDashboard from "@/pages/AthleteDashboard";
-import AthleteOnboarding from "@/pages/AthleteOnboarding";
-import Community from "@/pages/Community";
-import Events from "@/pages/Events";
-import Competitions from "@/pages/Competitions";
-import CompetitionsHost from "@/pages/CompetitionsHost";
-import CompetitionPricing from "@/pages/CompetitionPricing";
-import CompetitionDetail from "@/pages/CompetitionDetail";
-import CompetitionLeaderboard from "@/pages/CompetitionLeaderboard";
-import MyCompetitions from "@/pages/MyCompetitions";
-import OrganiserDashboard from "@/pages/OrganiserDashboard";
-import AdminCompetitions from "@/pages/AdminCompetitions";
-import Blog from "@/pages/Blog";
-import OneRCollection from "@/pages/OneRCollection";
-import NewInPageClean from "@/pages/NewInPageClean";
-import ModestClothesPage from "@/pages/ModestClothesPage";
-import ModestClothesPageClean from "@/pages/ModestClothesPageClean";
-import IndoorTrainingPage from "@/pages/IndoorTrainingPage";
-import OutdoorTrainingPage from "@/pages/OutdoorTrainingPage";
-import Cart from "@/pages/Cart";
-import Wishlist from "@/pages/Wishlist";
-import Checkout from "@/pages/Checkout";
-import CheckoutComplete from "@/pages/CheckoutComplete";
-import GiftVouchers from "@/pages/GiftVouchers";
-import GiftVoucherThanks from "@/pages/GiftVoucherThanks";
-import GiftVoucherBalance from "@/pages/GiftVoucherBalance";
-import PaymentConfirmed from "@/pages/PaymentConfirmed";
-import CustomerLogin from "@/pages/CustomerLogin";
-import CustomerProfile from "@/pages/CustomerProfile";
-import CustomerOrders from "@/pages/CustomerOrders";
-import ForgotPassword from "@/pages/ForgotPassword";
-import ResetPassword from "@/pages/ResetPassword";
-import AdminInitialize from "@/pages/AdminInitialize";
-import AdminLogin from "@/pages/AdminLogin";
-import ResellerLogin from "@/pages/ResellerLogin";
-import B2BLogin from "@/pages/B2BLogin";
-import ResellerDashboard from "@/pages/ResellerDashboard";
-import B2BDashboard from "@/pages/B2BDashboard";
-import VendorDashboard from "@/pages/VendorDashboard";
-import WholesalerDashboard from "@/pages/WholesalerDashboard";
-import ResellerOrdering from "@/pages/ResellerOrdering";
-import AdminDashboard from "@/pages/AdminDashboard";
-import AdminB2BAccess from "@/pages/AdminB2BAccess";
-import AdminReports from "@/pages/AdminReports";
-import AdminDocuments from "@/pages/AdminDocuments";
-import AdminDocViewer from "@/pages/AdminDocViewer";
-import AdminInfluencerCreditsContent from "@/pages/AdminInfluencerCredits";
-import AdminMarketing from "@/pages/AdminMarketing";
-import AdminQanzakShare from "@/pages/AdminQanzakShare";
-import AdminCustomer360 from "@/pages/AdminCustomer360";
-import AdminCommissionAnalytics from "@/pages/AdminCommissionAnalytics";
-import AdminPartnerManagement from "@/pages/AdminPartnerManagement";
-import AdminResellerAds from "@/pages/AdminResellerAds";
-import AdminSmartNotifications from "@/pages/AdminSmartNotifications";
-import StorefrontPage from "@/pages/StorefrontPage";
-import SearchResults from "@/pages/SearchResults";
-import EOPSTerminal from "@/pages/EOPSTerminal";
-import CustomerEPOS from "@/pages/CustomerEPOS";
-import VendorEPOS from "@/pages/VendorEPOS";
-import ResellerEPOS from "@/pages/ResellerEPOS";
-import ResellerStorefrontEPOS from "@/pages/ResellerStorefrontEPOS";
-import SizeGuide from "@/pages/SizeGuide";
-import ShippingReturns from "@/pages/ShippingReturns";
-import OrderTracking from "@/pages/OrderTracking";
-import OrderFeedback from "@/pages/OrderFeedback";
-import ReturnRequest from "@/pages/ReturnRequest";
-import AdminReturns from "@/pages/AdminReturns";
-import AdminReviews from "@/pages/AdminReviews";
-import ContactSupport from "@/pages/ContactSupport";
-import FAQ from "@/pages/FAQ";
-import CookiePolicy from "@/pages/CookiePolicy";
-import PrivacyPolicy from "@/pages/PrivacyPolicy";
-import Unsubscribe from "@/pages/Unsubscribe";
-import ReferralDashboard from "@/pages/ReferralDashboard";
-import TicketPortal from "@/pages/TicketPortal";
-import InfluencerLogin from "@/pages/InfluencerLogin";
-import InfluencerAgreement from "@/pages/InfluencerAgreement";
 import NotFound from "@/pages/not-found";
 import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
 
 // Lazy load non-critical components for better initial page load
+// Pages are downloaded when first visited. If a page file has gone (we deployed a new version while the tab was open),
+// reload once to pick up the new version instead of showing a blank screen.
+function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return lazy(async () => {
+    try { const mod = await load(); sessionStorage.removeItem("chunk_reload"); return mod; }
+    catch (err) {
+      if (!sessionStorage.getItem("chunk_reload")) { sessionStorage.setItem("chunk_reload", "1"); window.location.reload(); return await new Promise<{ default: T }>(() => {}); }
+      throw err;
+    }
+  });
+}
+const PageLoading = () => <div className="min-h-[70vh] flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent opacity-60" /></div>;
+
+const ShopCleanMinimal = lazyPage(() => import("@/pages/ShopCleanMinimal"));
+const ProductDetailPageClean = lazyPage(() => import("@/pages/ProductDetailPageClean"));
+const TrainingPageClean = lazyPage(() => import("@/pages/TrainingPageClean"));
+const YogaPageClean = lazyPage(() => import("@/pages/YogaPageClean"));
+const StudioPageClean = lazyPage(() => import("@/pages/StudioPageClean"));
+const AboutUs = lazyPage(() => import("@/pages/AboutUs"));
+const Sustainability = lazyPage(() => import("@/pages/Sustainability"));
+const Careers = lazyPage(() => import("@/pages/Careers"));
+const Press = lazyPage(() => import("@/pages/Press"));
+const StoreLocatorPage = lazyPage(() => import("@/pages/StoreLocatorPage"));
+const AthleteProgram = lazyPage(() => import("@/pages/AthleteProgram"));
+const AthleteDashboard = lazyPage(() => import("@/pages/AthleteDashboard"));
+const AthleteOnboarding = lazyPage(() => import("@/pages/AthleteOnboarding"));
+const Community = lazyPage(() => import("@/pages/Community"));
+const Events = lazyPage(() => import("@/pages/Events"));
+const Competitions = lazyPage(() => import("@/pages/Competitions"));
+const CompetitionsHost = lazyPage(() => import("@/pages/CompetitionsHost"));
+const CompetitionPricing = lazyPage(() => import("@/pages/CompetitionPricing"));
+const CompetitionDetail = lazyPage(() => import("@/pages/CompetitionDetail"));
+const CompetitionLeaderboard = lazyPage(() => import("@/pages/CompetitionLeaderboard"));
+const MyCompetitions = lazyPage(() => import("@/pages/MyCompetitions"));
+const OrganiserDashboard = lazyPage(() => import("@/pages/OrganiserDashboard"));
+const AdminCompetitions = lazyPage(() => import("@/pages/AdminCompetitions"));
+const Blog = lazyPage(() => import("@/pages/Blog"));
+const OneRCollection = lazyPage(() => import("@/pages/OneRCollection"));
+const NewInPageClean = lazyPage(() => import("@/pages/NewInPageClean"));
+const ModestClothesPage = lazyPage(() => import("@/pages/ModestClothesPage"));
+const ModestClothesPageClean = lazyPage(() => import("@/pages/ModestClothesPageClean"));
+const IndoorTrainingPage = lazyPage(() => import("@/pages/IndoorTrainingPage"));
+const OutdoorTrainingPage = lazyPage(() => import("@/pages/OutdoorTrainingPage"));
+const Cart = lazyPage(() => import("@/pages/Cart"));
+const Wishlist = lazyPage(() => import("@/pages/Wishlist"));
+const Checkout = lazyPage(() => import("@/pages/Checkout"));
+const CheckoutComplete = lazyPage(() => import("@/pages/CheckoutComplete"));
+const GiftVouchers = lazyPage(() => import("@/pages/GiftVouchers"));
+const GiftVoucherThanks = lazyPage(() => import("@/pages/GiftVoucherThanks"));
+const GiftVoucherBalance = lazyPage(() => import("@/pages/GiftVoucherBalance"));
+const PaymentConfirmed = lazyPage(() => import("@/pages/PaymentConfirmed"));
+const CustomerLogin = lazyPage(() => import("@/pages/CustomerLogin"));
+const CustomerProfile = lazyPage(() => import("@/pages/CustomerProfile"));
+const CustomerOrders = lazyPage(() => import("@/pages/CustomerOrders"));
+const ForgotPassword = lazyPage(() => import("@/pages/ForgotPassword"));
+const ResetPassword = lazyPage(() => import("@/pages/ResetPassword"));
+const AdminInitialize = lazyPage(() => import("@/pages/AdminInitialize"));
+const AdminLogin = lazyPage(() => import("@/pages/AdminLogin"));
+const ResellerLogin = lazyPage(() => import("@/pages/ResellerLogin"));
+const B2BLogin = lazyPage(() => import("@/pages/B2BLogin"));
+const ResellerDashboard = lazyPage(() => import("@/pages/ResellerDashboard"));
+const B2BDashboard = lazyPage(() => import("@/pages/B2BDashboard"));
+const VendorDashboard = lazyPage(() => import("@/pages/VendorDashboard"));
+const WholesalerDashboard = lazyPage(() => import("@/pages/WholesalerDashboard"));
+const ResellerOrdering = lazyPage(() => import("@/pages/ResellerOrdering"));
+const AdminDashboard = lazyPage(() => import("@/pages/AdminDashboard"));
+const AdminB2BAccess = lazyPage(() => import("@/pages/AdminB2BAccess"));
+const AdminReports = lazyPage(() => import("@/pages/AdminReports"));
+const AdminDocuments = lazyPage(() => import("@/pages/AdminDocuments"));
+const AdminDocViewer = lazyPage(() => import("@/pages/AdminDocViewer"));
+const AdminInfluencerCreditsContent = lazyPage(() => import("@/pages/AdminInfluencerCredits"));
+const AdminMarketing = lazyPage(() => import("@/pages/AdminMarketing"));
+const AdminQanzakShare = lazyPage(() => import("@/pages/AdminQanzakShare"));
+const AdminCustomer360 = lazyPage(() => import("@/pages/AdminCustomer360"));
+const AdminCommissionAnalytics = lazyPage(() => import("@/pages/AdminCommissionAnalytics"));
+const AdminPartnerManagement = lazyPage(() => import("@/pages/AdminPartnerManagement"));
+const AdminResellerAds = lazyPage(() => import("@/pages/AdminResellerAds"));
+const AdminSmartNotifications = lazyPage(() => import("@/pages/AdminSmartNotifications"));
+const StorefrontPage = lazyPage(() => import("@/pages/StorefrontPage"));
+const SearchResults = lazyPage(() => import("@/pages/SearchResults"));
+const EOPSTerminal = lazyPage(() => import("@/pages/EOPSTerminal"));
+const CustomerEPOS = lazyPage(() => import("@/pages/CustomerEPOS"));
+const VendorEPOS = lazyPage(() => import("@/pages/VendorEPOS"));
+const ResellerEPOS = lazyPage(() => import("@/pages/ResellerEPOS"));
+const ResellerStorefrontEPOS = lazyPage(() => import("@/pages/ResellerStorefrontEPOS"));
+const SizeGuide = lazyPage(() => import("@/pages/SizeGuide"));
+const ShippingReturns = lazyPage(() => import("@/pages/ShippingReturns"));
+const OrderTracking = lazyPage(() => import("@/pages/OrderTracking"));
+const OrderFeedback = lazyPage(() => import("@/pages/OrderFeedback"));
+const ReturnRequest = lazyPage(() => import("@/pages/ReturnRequest"));
+const AdminReturns = lazyPage(() => import("@/pages/AdminReturns"));
+const AdminReviews = lazyPage(() => import("@/pages/AdminReviews"));
+const ContactSupport = lazyPage(() => import("@/pages/ContactSupport"));
+const FAQ = lazyPage(() => import("@/pages/FAQ"));
+const CookiePolicy = lazyPage(() => import("@/pages/CookiePolicy"));
+const PrivacyPolicy = lazyPage(() => import("@/pages/PrivacyPolicy"));
+const Unsubscribe = lazyPage(() => import("@/pages/Unsubscribe"));
+const ReferralDashboard = lazyPage(() => import("@/pages/ReferralDashboard"));
+const TicketPortal = lazyPage(() => import("@/pages/TicketPortal"));
+const InfluencerLogin = lazyPage(() => import("@/pages/InfluencerLogin"));
+const InfluencerAgreement = lazyPage(() => import("@/pages/InfluencerAgreement"));
+
 const CookieConsent = lazy(() => import("@/components/CookieConsent").then(m => ({ default: m.CookieConsent })));
 const ChatbotWidget = lazy(() => import("@/components/ChatbotWidget").then(m => ({ default: m.ChatbotWidget })));
 
@@ -346,7 +360,9 @@ function App() {
             <MetaPixelTracker />
             <div className="flex flex-col min-h-screen">
               <div className="flex-1">
-                <Router />
+                <Suspense fallback={<PageLoading />}>
+                  <Router />
+                </Suspense>
               </div>
               <ConditionalFooter />
             </div>

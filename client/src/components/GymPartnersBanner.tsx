@@ -76,26 +76,26 @@ export default function GymPartnersBanner() {
           Official Partners
         </span>
       </div>
-      <div className="flex-1 overflow-hidden py-2">
+      <div className="flex-1 overflow-hidden py-1 sm:py-2">
         <div ref={trackRef} className="flex items-center whitespace-nowrap w-max">
           {loop.map((r, i) => (
             <div
               key={`${r.id}-${i}`}
-              className="inline-flex items-center gap-2 mx-2.5 shrink-0 pl-1.5 pr-3.5 py-1 rounded-full border border-white/15 bg-white/[0.03]"
+              className="inline-flex items-center gap-2 mx-1.5 sm:mx-2.5 shrink-0 pl-1 pr-3 sm:pl-1.5 sm:pr-3.5 py-0.5 sm:py-1 rounded-full border border-white/15 bg-white/[0.03]"
             >
               {r.logoUrl ? (
                 <img
                   src={r.logoUrl}
                   alt={r.businessName}
-                  className="h-6 w-6 rounded-full object-cover shrink-0"
+                  className="h-4 w-4 sm:h-6 sm:w-6 rounded-full object-cover shrink-0"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                 />
               ) : (
-                <span className="h-6 w-6 rounded-full bg-[#3C83F6] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                <span className="h-4 w-4 sm:h-6 sm:w-6 rounded-full bg-[#3C83F6] text-white text-[7px] sm:text-[10px] font-bold flex items-center justify-center shrink-0">
                   {initials(r.businessName)}
                 </span>
               )}
-              <span className="text-white/85 text-[12.5px] font-semibold tracking-wide uppercase">
+              <span className="text-white/85 text-[10.5px] sm:text-[12.5px] font-semibold tracking-wide uppercase">
                 {r.businessName}
               </span>
             </div>

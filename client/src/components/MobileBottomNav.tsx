@@ -53,11 +53,11 @@ export default function MobileBottomNav() {
                       : 'text-muted-foreground'
                   }`} 
                 />
-                {item.badge && item.badge > 0 && (
+                {(item.badge ?? 0) > 0 && (
                   <Badge 
                     className="absolute -top-2 -right-2 h-4 min-w-4 px-1 text-[10px] bg-primary text-primary-foreground flex items-center justify-center"
                   >
-                    {item.badge > 99 ? '99+' : item.badge}
+                    {(item.badge ?? 0) > 99 ? '99+' : item.badge}
                   </Badge>
                 )}
               </div>

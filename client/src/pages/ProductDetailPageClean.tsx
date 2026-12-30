@@ -959,7 +959,7 @@ export default function ProductDetailPageClean() {
                   data-testid="button-add-to-cart-mobile-inline"
                 >
                   <ShoppingCart className="h-5 w-5 mr-2" />
-                  Add to Basket
+                  {!selectedColor ? "Choose a colour" : !selectedSize ? "Choose a size" : currentVariantStatus === 'out_of_stock' ? "Sold out in this size" : "Add to Basket"}
                 </Button>
                 <Button
                   size="lg"

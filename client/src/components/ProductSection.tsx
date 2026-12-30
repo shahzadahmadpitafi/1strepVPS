@@ -83,6 +83,7 @@ type Product = {
   name: string;
   category: string;
   retailPrice: string;
+  salePrice?: string | null;
   imageUrl: string;
   images?: string[];
   hoverImageUrl?: string | null;
@@ -485,14 +486,18 @@ export default function ProductSection({
                               />
                             )}
                             
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-300" />
                             
-                            <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-3 md:p-4 text-white transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300 text-center">
-                              <h4 className="font-bold text-xs sm:text-sm line-clamp-2 mb-1 text-primary">
+                            <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-3 md:p-4 text-white transform translate-y-2 group-hover:translate-y-0 [@media(hover:none)]:translate-y-0 transition-transform duration-300 text-center">
+                              <h4 className="font-bold text-xs sm:text-sm line-clamp-2 mb-1 text-white">
                                 {product.name}
                               </h4>
-                              <p className="text-primary font-black text-sm sm:text-base">
-                                £{product.retailPrice}
+                              <p className="text-white font-black text-sm sm:text-base">
+                                {Number(product.salePrice) > 0 && Number(product.salePrice) < Number(product.retailPrice) ? (
+                                  <>£{Number(product.salePrice).toFixed(2)} <span className="ml-1 text-white/60 line-through font-semibold">£{product.retailPrice}</span></>
+                                ) : (
+                                  <>£{product.retailPrice}</>
+                                )}
                               </p>
                             </div>
                           </div>

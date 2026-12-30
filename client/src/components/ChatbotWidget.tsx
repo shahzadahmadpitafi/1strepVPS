@@ -6,6 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageCircle, X, Send, Loader2, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 
 type Message = {
   role: "user" | "assistant";
@@ -15,6 +16,8 @@ type Message = {
 
 export function ChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
+  const [location] = useLocation();
+  const hideOnPhone = /^\/(checkout|cart)/.test(location);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -228,7 +231,7 @@ export function ChatbotWidget() {
   if (!isOpen) {
     return (
       <div
-        className="fixed right-4 z-[99999] bottom-[88px] md:right-4 md:bottom-4"
+        className={`fixed right-3 z-[99999] bottom-[76px] md:right-4 md:bottom-4 ${hideOnPhone ? "hidden md:block" : ""}`}
       >
         {/* Mobile: Small icon button */}
         <Button

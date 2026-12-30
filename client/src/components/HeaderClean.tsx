@@ -423,15 +423,15 @@ export default function HeaderClean() {
               </SheetTrigger>
               <SheetContent side="right" className="w-80 bg-white p-0 flex flex-col">
                 <div className="flex-1 overflow-y-auto pt-24 pb-8 px-6">
-                  <div className="flex flex-col space-y-6">
+                  <div className="flex flex-col space-y-4">
                     {/* Mobile Navigation */}
-                    <nav className="flex flex-col space-y-6">
-                      {navigationItems.map((item) => (
+                    <nav className="flex flex-col space-y-1">
+                      {[{ label: "SHOP ALL", href: "/shop-clean" }, { label: "MEN", href: "/collections/men" }, { label: "WOMEN", href: "/collections/women" }, { label: "ACCESSORIES", href: "/collections/accessories" }, ...navigationItems].map((item) => (
                         <Link 
                           key={item.label} 
                           href={item.href}
                           onClick={() => setMobileMenuOpen(false)}
-                          className="text-black hover:text-gray-600 transition-colors duration-200 font-medium text-lg py-3"
+                          className="text-black hover:text-gray-600 transition-colors duration-200 font-medium text-base py-3 border-b border-gray-100"
                           data-testid={`nav-mobile-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
                         >
                           {item.label}
@@ -453,7 +453,7 @@ export default function HeaderClean() {
                       >
                         <Button 
                           variant="outline" 
-                          className="w-full justify-start"
+                          className="w-full justify-start bg-black text-white border-black"
                           data-testid="button-mobile-account"
                         >
                           <User className="h-5 w-5 mr-2" />
@@ -467,7 +467,7 @@ export default function HeaderClean() {
                       >
                         <Button 
                           variant="outline" 
-                          className="w-full justify-start"
+                          className="w-full justify-start bg-black text-white border-black"
                           data-testid="button-mobile-login"
                         >
                           <User className="h-5 w-5 mr-2" />

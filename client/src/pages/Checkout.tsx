@@ -957,6 +957,10 @@ export default function Checkout() {
             </div>
           </div>
 
+          <div className="lg:hidden mb-4 flex items-center justify-between rounded-lg border px-4 py-3" data-testid="checkout-mobile-total">
+            <span className="text-sm">{cartItems.reduce((n: number, i: any) => n + i.quantity, 0)} item{cartItems.reduce((n: number, i: any) => n + i.quantity, 0) === 1 ? "" : "s"} in your order</span>
+            <span className="text-lg font-bold">£{finalTotal.toFixed(2)}</span>
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
             {/* Checkout Form */}
             <div className="space-y-6">
@@ -980,6 +984,7 @@ export default function Checkout() {
                     </Label>
                     <Input
                       id="postalCode"
+                      autoComplete="postal-code"
                       placeholder="e.g. SW1A 1AA"
                       value={customerInfo.postalCode}
                       onChange={(e) => handlePostalCodeChange(e.target.value)}
@@ -1006,6 +1011,7 @@ export default function Checkout() {
                     <Label htmlFor="city">City *</Label>
                     <Input
                       id="city"
+                      autoComplete="address-level2"
                       value={customerInfo.city}
                       onChange={(e) => setCustomerInfo({...customerInfo, city: e.target.value})}
                       onBlur={() => handleBlur('city')}
@@ -1027,6 +1033,7 @@ export default function Checkout() {
                     <Label htmlFor="address">Address *</Label>
                     <Input
                       id="address"
+                      autoComplete="street-address"
                       placeholder="House number and street name"
                       value={customerInfo.address}
                       onChange={(e) => setCustomerInfo({...customerInfo, address: e.target.value})}
@@ -1048,6 +1055,7 @@ export default function Checkout() {
                       <Label htmlFor="firstName">First Name *</Label>
                       <Input
                         id="firstName"
+                        autoComplete="given-name"
                         value={customerInfo.firstName}
                         onChange={(e) => setCustomerInfo({...customerInfo, firstName: e.target.value})}
                         onBlur={() => handleBlur('firstName')}
@@ -1066,6 +1074,7 @@ export default function Checkout() {
                       <Label htmlFor="lastName">Last Name *</Label>
                       <Input
                         id="lastName"
+                        autoComplete="family-name"
                         value={customerInfo.lastName}
                         onChange={(e) => setCustomerInfo({...customerInfo, lastName: e.target.value})}
                         onBlur={() => handleBlur('lastName')}
@@ -1087,6 +1096,7 @@ export default function Checkout() {
                       <Label htmlFor="email">Email *</Label>
                       <Input
                         id="email"
+                        autoComplete="email"
                         type="email"
                         value={customerInfo.email}
                         onChange={(e) => setCustomerInfo({...customerInfo, email: e.target.value})}
@@ -1106,6 +1116,7 @@ export default function Checkout() {
                       <Label htmlFor="phone">Phone Number *</Label>
                       <Input
                         id="phone"
+                        autoComplete="tel"
                         type="tel"
                         placeholder="e.g. 07XXX XXXXXX or 020 XXXX XXXX"
                         value={customerInfo.phone}
@@ -1434,7 +1445,7 @@ export default function Checkout() {
 
                     {/* Klarna - Buy Now Pay Later */}
                     <div 
-                      className="border rounded-lg p-3 md:p-4 min-h-11 opacity-60 cursor-not-allowed"
+                      className="hidden md:block border rounded-lg p-3 md:p-4 min-h-11 opacity-60 cursor-not-allowed"
                       data-testid="payment-option-klarna"
                     >
                       <div className="flex items-center gap-3">
@@ -1459,7 +1470,7 @@ export default function Checkout() {
 
                     {/* Clearpay/Afterpay - Buy Now Pay Later */}
                     <div 
-                      className="border rounded-lg p-3 md:p-4 min-h-11 opacity-60 cursor-not-allowed"
+                      className="hidden md:block border rounded-lg p-3 md:p-4 min-h-11 opacity-60 cursor-not-allowed"
                       data-testid="payment-option-clearpay"
                     >
                       <div className="flex items-center gap-3">
