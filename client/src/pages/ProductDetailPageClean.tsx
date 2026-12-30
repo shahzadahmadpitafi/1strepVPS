@@ -76,6 +76,15 @@ export default function ProductDetailPageClean() {
   
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string>('');
+  // Phones: the buy bar at the bottom shows whenever the main "Add to Basket" button is not on screen
+  const [inlineBuyEl, setInlineBuyEl] = useState<HTMLDivElement | null>(null);
+  const [inlineBuyVisible, setInlineBuyVisible] = useState(false);
+  useEffect(() => {
+    if (!inlineBuyEl || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setInlineBuyVisible(e.isIntersecting), { rootMargin: '-135px 0px -80px 0px' });
+    io.observe(inlineBuyEl);
+    return () => io.disconnect();
+  }, [inlineBuyEl]);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [isMobileSizeSheetOpen, setIsMobileSizeSheetOpen] = useState(false);
@@ -950,16 +959,16 @@ export default function ProductDetailPageClean() {
               )}
 
               {/* Mobile Add to Cart Button - inline after sizes */}
-              <div className="flex gap-2 mt-4">
+              <div className="flex gap-2 mt-4" ref={setInlineBuyEl}>
                 <Button
                   size="lg"
                   onClick={handleAddToCart}
-                  disabled={!selectedSize || !selectedColor || currentVariantStatus === 'out_of_stock'}
+                  disabled={(!!product.sizes?.length && !selectedSize) || (!!product.colors?.length && !selectedColor) || currentVariantStatus === 'out_of_stock' || currentVariantStatus === 'coming_soon'}
                   className="flex-1 bg-white text-black hover:bg-gray-200 py-6"
                   data-testid="button-add-to-cart-mobile-inline"
                 >
                   <ShoppingCart className="h-5 w-5 mr-2" />
-                  {!selectedColor ? "Choose a colour" : !selectedSize ? "Choose a size" : currentVariantStatus === 'out_of_stock' ? "Sold out in this size" : "Add to Basket"}
+                  {!!product.colors?.length && !selectedColor ? "Choose a colour" : !!product.sizes?.length && !selectedSize ? "Choose a size" : currentVariantStatus === 'out_of_stock' ? "Sold out in this size" : currentVariantStatus === 'coming_soon' ? "Coming soon" : "Add to Basket"}
                 </Button>
                 <Button
                   size="lg"
@@ -1452,9 +1461,32 @@ export default function ProductDetailPageClean() {
       </div>
       
       
+      {/* Phones: price and buy button that stay on screen */}
+      {product && !inlineBuyVisible && !isMobileSizeSheetOpen && (() => {
+        const needsChoice = (!!product.colors?.length && !selectedColor) || (!!product.sizes?.length && !selectedSize);
+        const soldOut = !needsChoice && currentVariantStatus === 'out_of_stock';
+        const soon = !needsChoice && currentVariantStatus === 'coming_soon';
+        return (
+          <div className="lg:hidden fixed left-0 right-0 z-40 border-t border-gray-700 bg-black/95 px-3 py-2 flex items-center gap-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }} data-testid="sticky-buy-bar">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs text-gray-300">{product.name}{!needsChoice && selectedSize ? ` · ${selectedSize}` : ''}{!needsChoice && selectedColor ? ` · ${selectedColor}` : ''}</div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-bold text-white">£{(effectivePrices.isOnSale ? effectivePrices.salePrice! : effectivePrices.retailPrice).toFixed(2)}</span>
+                {effectivePrices.isOnSale && <span className="text-xs text-gray-500 line-through">£{effectivePrices.retailPrice.toFixed(2)}</span>}
+              </div>
+            </div>
+            <Button size="lg" className="shrink-0 bg-white text-black hover:bg-gray-200 font-semibold" disabled={soldOut || soon}
+              onClick={() => (needsChoice ? setIsMobileSizeSheetOpen(true) : handleAddToCart())} data-testid="button-sticky-buy">
+              <ShoppingCart className="h-4 w-4 mr-2" />
+              {soldOut ? 'Sold out' : soon ? 'Coming soon' : 'Add to Basket'}
+            </Button>
+          </div>
+        );
+      })()}
+
       {/* Mobile Size/Colour Selection Sheet */}
       <Sheet open={isMobileSizeSheetOpen} onOpenChange={setIsMobileSizeSheetOpen}>
-        <SheetContent side="bottom" className="bg-gradient-to-b from-gray-900 to-black border-t border-gray-700 rounded-t-3xl max-h-[85vh] overflow-y-auto">
+        <SheetContent side="bottom" className="z-[100000] bg-gradient-to-b from-gray-900 to-black border-t border-gray-700 rounded-t-3xl max-h-[85vh] overflow-y-auto">
           {/* Handle bar indicator */}
           <div className="flex justify-center pt-2 pb-4">
             <div className="w-12 h-1 bg-gray-600 rounded-full" />
@@ -1501,7 +1533,8 @@ export default function ProductDetailPageClean() {
                     <button
                       key={size}
                       onClick={() => setSelectedSize(size)}
-                      className={`min-w-[60px] px-5 py-3.5 text-sm font-medium border-2 rounded-xl transition-all active:scale-95 ${
+                      disabled={!!selectedColor && getVariantStatus(size, selectedColor) === 'out_of_stock'}
+                      className={`disabled:opacity-40 disabled:line-through min-w-[60px] px-5 py-3.5 text-sm font-medium border-2 rounded-xl transition-all active:scale-95 ${
                         selectedSize === size
                           ? 'bg-white text-black border-white shadow-lg shadow-white/20'
                           : 'bg-gray-800/80 text-white border-gray-600 hover:border-gray-400'
@@ -1522,12 +1555,13 @@ export default function ProductDetailPageClean() {
               className="w-full bg-white text-black hover:bg-gray-100 py-7 text-base font-semibold rounded-xl mt-4"
               disabled={
                 (product?.sizes && product.sizes.length > 0 && !selectedSize) ||
-                (product?.colors && product.colors.length > 0 && !selectedColor)
+                (product?.colors && product.colors.length > 0 && !selectedColor) ||
+                currentVariantStatus === 'out_of_stock' || currentVariantStatus === 'coming_soon'
               }
               data-testid="button-add-to-cart-sheet"
             >
               <ShoppingCart className="h-5 w-5 mr-2" />
-              Add to Cart • £{effectivePrices.isOnSale ? effectivePrices.salePrice!.toFixed(2) : effectivePrices.retailPrice.toFixed(2)}
+              {currentVariantStatus === 'out_of_stock' ? 'Sold out in this size' : currentVariantStatus === 'coming_soon' ? 'Coming soon' : <>Add to Basket • £{effectivePrices.isOnSale ? effectivePrices.salePrice!.toFixed(2) : effectivePrices.retailPrice.toFixed(2)}</>}
             </Button>
           </div>
         </SheetContent>

@@ -231,7 +231,7 @@ export function ChatbotWidget() {
   if (!isOpen) {
     return (
       <div
-        className={`fixed right-3 z-[99999] bottom-[76px] md:right-4 md:bottom-4 ${hideOnPhone ? "hidden md:block" : ""}`}
+        className={`fixed right-3 z-[99999] ${location.startsWith("/product/") ? "bottom-[140px]" : "bottom-[76px]"} md:right-4 md:bottom-4 ${hideOnPhone ? "hidden md:block" : ""}`}
       >
         {/* Mobile: Small icon button */}
         <Button
