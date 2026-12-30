@@ -7,3 +7,4 @@ vite.config.ts.*
 .env
 object_storage/
 *.log
+.image-cache/

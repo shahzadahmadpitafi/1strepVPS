@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import HeaderClean from '@/components/HeaderClean';
 import { SaleOrHero } from '@/components/SaleBanner';
 import BoxingDayPicks from '@/components/BoxingDayPicks';
+import AdLandingPicks from '@/components/AdLandingPicks';
 import HeroClean from '@/components/HeroClean';
 import ProductCardClean from '@/components/ProductCardClean';
 import CategoryCardClean from '@/components/CategoryCardClean';
@@ -200,6 +201,8 @@ export default function HomeCleanMinimal() {
   return (
     <div className="min-h-screen bg-gray-900 w-full max-w-full overflow-x-hidden">
       <HeaderClean />
+      {/* Visitors from the Boxing Day ad see the half-price products first */}
+      <AdLandingPicks />
       {/* While the Black Friday sale is running, its banner replaces the hero (switches itself on and off) */}
       <SaleOrHero>
       <HeroClean 

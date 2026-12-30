@@ -12,6 +12,7 @@ import { db } from "./db";
 import { eq, desc, asc, sql, gte, lte, and, ne, or, isNull, isNotNull, inArray } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireReseller, requireVendor, optionalAuth } from "./middleware/auth";
 import { stockEditGuard } from "./stockGuard";
+import { serveOptimisedImage } from "./imageOptim";
 import { registerSaleCampaignRoutes } from "./saleCampaign";
 import { registerSpendOfferRoutes } from "./doubleKnockout";
 import { registerAttributionRoutes, recordOrderAttribution } from "./orderAttribution";
@@ -22450,6 +22451,9 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
     try {
       const objectStorageService = new ObjectStorageService();
       const cacheTtl = 604800; // 1 week
+
+      // Photos are shrunk and cached for phones (see imageOptim.ts); anything it cannot handle falls through below.
+      if (await serveOptimisedImage(req, res, filePath, () => objectStorageService.getPublicBuffer(filePath))) return;
 
       // If resize requested, get raw buffer first then resize
       if (width && width > 0 && width <= 2000) {

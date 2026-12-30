@@ -106,6 +106,8 @@ export default function ProductSection({
   viewAllLink,
 }: ProductSectionProps) {
   const { trackClick } = useSectionAnalytics(sectionName, id);
+  // Phones cannot hover, so do not download the second "hover" photo there.
+  const canHover = typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
   
   // Fetch site settings to check if colors should be shown as separate products
   const { data: siteSettings } = useQuery<{ showColorsAsSeparateProducts?: boolean }>({
@@ -259,14 +261,14 @@ export default function ProductSection({
               <ImageWithLoader
                 src={sectionImage}
                 alt={title}
-                loading="eager"
+                loading="lazy"
                 fill={true}
                 onDimensionsLoaded={(w, h) => setImageAspectRatio(w / h)}
                 className={`object-cover object-top transition-all duration-500 ${
                   isHeroHovered && sectionHoverImage ? 'opacity-0' : 'opacity-100'
                 }`}
               />
-              {sectionHoverImage && (
+              {canHover && sectionHoverImage && (
                 <img
                   src={sectionHoverImage}
                   alt={`${title} alternate view`}
@@ -376,7 +378,7 @@ export default function ProductSection({
                 <img
                   src={sectionImage}
                   alt={title}
-                  loading="eager"
+                  loading="lazy"
                   onLoad={(e) => {
                     const img = e.currentTarget;
                     if (img.naturalWidth && img.naturalHeight) {
@@ -386,7 +388,7 @@ export default function ProductSection({
                   className="h-full object-contain object-right"
                 />
                 {/* Secondary Image (Hover Image shown alongside) */}
-                {sectionHoverImage && (
+                {canHover && sectionHoverImage && (
                   <img
                     src={sectionHoverImage}
                     alt={`${title} alternate view`}
@@ -458,7 +460,7 @@ export default function ProductSection({
                             <img
                               src={convertToDirectUrl(product.imageUrl)}
                               alt={product.name}
-                              loading={idx < 4 ? "eager" : "lazy"}
+                              loading="lazy"
                               decoding="async"
                               onError={(e) => {
                                 const target = e.target as HTMLImageElement;
@@ -469,7 +471,7 @@ export default function ProductSection({
                                 productHoverImage ? 'group-hover:opacity-0' : ''
                               }`}
                             />
-                            {productHoverImage && (
+                            {canHover && productHoverImage && (
                               <img
                                 src={productHoverImage}
                                 alt={`${product.name} alternate view`}
