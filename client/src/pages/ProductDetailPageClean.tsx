@@ -1467,7 +1467,7 @@ export default function ProductDetailPageClean() {
         const soldOut = !needsChoice && currentVariantStatus === 'out_of_stock';
         const soon = !needsChoice && currentVariantStatus === 'coming_soon';
         return (
-          <div className="lg:hidden fixed left-0 right-0 z-40 border-t border-gray-700 bg-black/95 px-3 py-2 flex items-center gap-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }} data-testid="sticky-buy-bar">
+          <div className="lg:hidden fixed left-0 right-0 z-40 border-t border-gray-700 bg-black px-3 py-2 flex items-center gap-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }} data-testid="sticky-buy-bar">
             <div className="min-w-0 flex-1">
               <div className="truncate text-xs text-gray-300">{product.name}{!needsChoice && selectedSize ? ` · ${selectedSize}` : ''}{!needsChoice && selectedColor ? ` · ${selectedColor}` : ''}</div>
               <div className="flex items-baseline gap-2">
