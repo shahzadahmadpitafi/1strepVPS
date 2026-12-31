@@ -194,7 +194,7 @@ export default function HeaderClean() {
           </div>
 
           {/* Desktop Navigation - Left aligned, close to logo */}
-          <nav className="hidden lg:flex items-center justify-start gap-6 xl:gap-8 flex-1 ml-12">
+          <nav className="hidden xl:flex items-center justify-start gap-4 2xl:gap-5 flex-1 ml-6 min-[1800px]:ml-10">
             {navigationItems.map((item) => (
               <div 
                 key={item.label}
@@ -204,7 +204,7 @@ export default function HeaderClean() {
               >
                 <Link 
                   href={item.href}
-                  className="text-white hover:text-gray-300 transition-colors duration-200 font-medium text-sm whitespace-nowrap relative group/nav pb-1"
+                  className="text-white hover:text-gray-300 transition-colors duration-200 font-medium text-xs 2xl:text-[13px] whitespace-nowrap relative group/nav pb-1"
                   data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}-clean`}
                 >
                   {item.label}
@@ -300,22 +300,22 @@ export default function HeaderClean() {
           </nav>
 
           {/* Right side actions - Search, Icons */}
-          <div className="flex items-center gap-4 flex-1 justify-end">
+          <div className="flex items-center gap-4 lg:gap-1 flex-1 justify-end">
             {/* Writable Search Input - Desktop (responsive width) */}
             <div 
-              className="hidden lg:flex items-center gap-2 bg-gray-800/50 hover:bg-gray-700/50 rounded-md px-3 py-2 cursor-text transition-colors w-[180px] xl:w-[220px] 2xl:w-[260px]"
+              className="hidden min-[1800px]:flex items-center gap-2 bg-gray-800/50 hover:bg-gray-700/50 rounded-md px-3 py-2 cursor-text transition-colors w-[160px]"
               onClick={() => setSearchOpen(true)}
               data-testid="search-input-field"
             >
               <Search className="h-4 w-4 text-gray-400 flex-shrink-0" />
-              <span className="text-sm text-gray-400 truncate">What are you looking for...</span>
+              <span className="text-sm text-gray-400 truncate">Search</span>
             </div>
             
             {/* Mobile Search Icon */}
             <Button 
               variant="ghost" 
               size="icon"
-              className="lg:hidden text-white hover:bg-gray-800"
+              className="min-[1800px]:hidden text-white hover:bg-gray-800"
               onClick={() => setSearchOpen(true)}
               data-testid="button-search-clean"
             >
@@ -357,13 +357,13 @@ export default function HeaderClean() {
                 }>
                   <Button 
                     variant="ghost" 
-                    className="flex items-center gap-2 text-white hover:bg-gray-800"
+                    className="flex items-center gap-2 px-2 text-white hover:bg-gray-800"
                     data-testid="button-account-logged-in-clean"
                   >
                     <div className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center">
                       <User className="h-4 w-4 text-white" />
                     </div>
-                    <div className="text-left hidden lg:block">
+                    <div className="sr-only">
                       <p className="text-sm font-medium" data-testid="text-header-user-name-clean">
                         {authData.firstName && authData.lastName 
                           ? `${authData.firstName} ${authData.lastName}` 
@@ -415,7 +415,7 @@ export default function HeaderClean() {
                 <Button 
                   variant="ghost" 
                   size="icon" 
-                  className="lg:hidden text-white hover:bg-gray-800"
+                  className="xl:hidden text-white hover:bg-gray-800"
                   data-testid="button-mobile-menu-clean"
                 >
                   <Menu className="h-5 w-5" />
