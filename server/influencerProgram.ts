@@ -92,6 +92,12 @@ async function syncCoupon(code: string, pct: number, active: boolean, who: strin
     ON CONFLICT (code) DO UPDATE SET value = ${String(pct)}, type = 'percentage', is_active = ${active}, end_date = ${end.toISOString()}, description = ${`Influencer code - ${pct}% off (${who})`}`);
 }
 
+/** Switches off every discount code an influencer has (deactivated or removed from the programme). */
+export async function closeCodes(profileId: string) {
+  await db.execute(sql`UPDATE coupons SET is_active = FALSE WHERE UPPER(code) IN (SELECT UPPER(full_code) FROM influencer_discount_variants WHERE athlete_profile_id = ${profileId})`);
+  await db.execute(sql`UPDATE influencer_discount_variants SET is_active = FALSE WHERE athlete_profile_id = ${profileId}`);
+}
+
 /** Creates (or repairs) the influencer's single main code = their slug, at the given audience %. Also keeps any older active codes of theirs in step. */
 export async function setupCode(profileId: string, pct: number, who = "influencer"): Promise<{ code: string; customerPct: number; commissionPct: number }> {
   if (!Number.isInteger(pct) || pct < 1 || pct > POOL_PCT) throw new Error(`Choose a discount between 1% and ${POOL_PCT}%`);
@@ -298,7 +304,7 @@ export async function resolvePayout(id: number, status: "paid" | "rejected", who
 // ───────────────────────────── one-off tidy-up of the old scheme (runs at start, safe to repeat) ─────────────────────────────
 
 export async function migrateToSimpleProgramme() {
-  const profiles = (await db.execute(sql`SELECT ap.id, ap.user_id, ap.tracking_link, ap.discount_code, ap.credit_balance FROM athlete_profiles ap`)).rows as any[];
+  const profiles = (await db.execute(sql`SELECT ap.id, ap.user_id, ap.tracking_link, ap.discount_code, ap.credit_balance FROM athlete_profiles ap WHERE ap.is_active = TRUE`)).rows as any[];
   let moved = 0;
   for (const p of profiles) {
     try {

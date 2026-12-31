@@ -112,7 +112,7 @@ async function sendSignEmail(appRow: any, v: any, isNewAccount: boolean): Promis
 }
 
 export async function ensureAgreementTables() {
-  await db.execute(sql`ALTER TABLE athlete_applications ADD COLUMN IF NOT EXISTS preapproved_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS preapproved_by TEXT, ADD COLUMN IF NOT EXISTS assessment JSONB, ADD COLUMN IF NOT EXISTS agreement_signed_at TIMESTAMPTZ`);
+  await db.execute(sql`ALTER TABLE athlete_applications ADD COLUMN IF NOT EXISTS preapproved_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS preapproved_by TEXT, ADD COLUMN IF NOT EXISTS assessment JSONB, ADD COLUMN IF NOT EXISTS agreement_signed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS date_of_birth DATE`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS influencer_agreement_versions (
     id SERIAL PRIMARY KEY, version_label TEXT NOT NULL, contracting_entity TEXT NOT NULL, contact_email TEXT NOT NULL, body TEXT NOT NULL,
     confirmations JSONB NOT NULL, active BOOLEAN NOT NULL DEFAULT FALSE, created_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);

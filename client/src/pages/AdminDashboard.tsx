@@ -1370,6 +1370,7 @@ function AdminAthleteApplications() {
                   <div>
                     <p className="text-muted-foreground">Phone</p>
                     <p className="font-medium">{app.phone || 'Not provided'}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{app.date_of_birth ? `Born ${new Date(app.date_of_birth).toLocaleDateString('en-GB')}` : 'Age not collected'}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Social Media</p>

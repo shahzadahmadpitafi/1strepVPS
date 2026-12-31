@@ -4005,6 +4005,7 @@ export const athleteApplications = pgTable("athlete_applications", {
   reviewedBy: varchar("reviewed_by").references(() => users.id),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  dateOfBirth: text("date_of_birth"), // DATE column; applicants must be 18+
 });
 
 // Athlete Profiles - for approved athletes with active accounts

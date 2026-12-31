@@ -23,7 +23,7 @@ import { registerKlaviyoRoutes } from "./klaviyo";
 import { registerInfluencerPayPalRoutes } from "./influencerPayPal";
 import { registerInfluencerReportRoutes } from "./influencerReports";
 import { registerInfluencerWeeklyRoutes } from "./influencerWeekly";
-import { awardInfluencerCommission, registerInfluencerProgrammeRoutes, grantCredit, setupCode, STARTER_CREDIT, DEFAULT_CUSTOMER_PCT, earningsForMany, getCredit, adminAdjustBalance as adminAdjustCredit } from "./influencerProgram";
+import { awardInfluencerCommission, registerInfluencerProgrammeRoutes, grantCredit, setupCode, closeCodes, STARTER_CREDIT, DEFAULT_CUSTOMER_PCT, earningsForMany, getCredit, adminAdjustBalance as adminAdjustCredit } from "./influencerProgram";
 import { registerVoucherRoutes } from "./giftVouchers";
 import { 
   insertUserSchema, 
@@ -28708,10 +28708,21 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
   // Submit athlete application (public endpoint)
   app.post("/api/athlete-applications", async (req, res) => {
     try {
-      const { fullName, email, phone, sport, followerCount, instagram, tiktok, youtube, message } = req.body;
+      const { fullName, email, phone, sport, followerCount, instagram, tiktok, youtube, message, dateOfBirth } = req.body;
       
-      if (!fullName || !email || !sport || !message) {
-        return res.status(400).json({ error: "Please fill in all required fields" });
+      if (!fullName || !email || !sport || !message || !dateOfBirth) {
+        return res.status(400).json({ error: "Please fill in all required fields, including your date of birth" });
+      }
+
+      // The programme is for adults only. Under-18 applications are not stored.
+      const dob = new Date(`${dateOfBirth}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateOfBirth)) || isNaN(dob.getTime()) || dob.toISOString().slice(0, 10) !== dateOfBirth || dob.getUTCFullYear() < 1900) {
+        return res.status(400).json({ error: "Please enter a valid date of birth" });
+      }
+      const adultOn = new Date(dob);
+      adultOn.setUTCFullYear(adultOn.getUTCFullYear() + 18);
+      if (adultOn.getTime() > Date.now()) {
+        return res.status(400).json({ error: "You need to be 18 or over to join the programme. Please apply again after your 18th birthday." });
       }
       
       if (!email.includes('@')) {
@@ -28746,8 +28757,8 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       
       // Insert application into database
       await db.execute(sql`
-        INSERT INTO athlete_applications (full_name, email, phone, sport, follower_count, instagram, tiktok, youtube, message)
-        VALUES (${fullName}, ${email}, ${phone || null}, ${sport}, ${followerCount || null}, ${instagram || null}, ${tiktok || null}, ${youtube || null}, ${message})
+        INSERT INTO athlete_applications (full_name, email, phone, sport, follower_count, instagram, tiktok, youtube, message, date_of_birth)
+        VALUES (${fullName}, ${email}, ${phone || null}, ${sport}, ${followerCount || null}, ${instagram || null}, ${tiktok || null}, ${youtube || null}, ${message}, ${dateOfBirth})
       `);
       
       // Create admin notification
@@ -29241,6 +29252,10 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
         WHERE id = ${id}
         RETURNING *
       `);
+
+      // Deactivating an influencer must also stop their discount code; reactivating brings the main code back.
+      if (current.is_active && !newActive) await closeCodes(id);
+      else if (!current.is_active && newActive) await setupCode(id, DEFAULT_CUSTOMER_PCT, "admin");
       
       res.json(result.rows[0]);
     } catch (error) {
@@ -29514,7 +29529,8 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       }
       const userId = (profileResult.rows[0] as any).user_id;
 
-      // Delete the athlete profile
+      // Stop their codes first, then delete the profile
+      await closeCodes(id);
       await db.execute(sql`DELETE FROM athlete_profiles WHERE id = ${id}`);
 
       // Revert user role back to 'customer' so they keep their account but lose influencer access

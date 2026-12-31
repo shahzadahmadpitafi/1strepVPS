@@ -83,7 +83,7 @@ export default function AthleteProgram() {
 
   const [formData, setFormData] = useState({
     fullName: '', email: '', phone: '', instagram: '', tiktok: '',
-    youtube: '', sport: '', followerCount: '', message: ''
+    youtube: '', sport: '', followerCount: '', message: '', dateOfBirth: ''
   });
 
   const { data: featuredAthletes = [], isLoading: athletesLoading } = useQuery<FeaturedAthlete[]>({
@@ -125,7 +125,7 @@ export default function AthleteProgram() {
 
   const openApplicationForm = () => {
     setIsSuccess(false);
-    setFormData({ fullName: '', email: '', phone: '', instagram: '', tiktok: '', youtube: '', sport: '', followerCount: '', message: '' });
+    setFormData({ fullName: '', email: '', phone: '', instagram: '', tiktok: '', youtube: '', sport: '', followerCount: '', message: '', dateOfBirth: '' });
     setIsDialogOpen(true);
   };
 
@@ -507,6 +507,10 @@ export default function AthleteProgram() {
               <div className="space-y-2">
                 <Label htmlFor="email">Email Address *</Label>
                 <Input id="email" name="email" type="email" value={formData.email} onChange={handleInputChange} placeholder="your@email.com" required data-testid="input-athlete-email" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dateOfBirth">Date of Birth * (you must be 18 or over)</Label>
+                <Input id="dateOfBirth" name="dateOfBirth" type="date" value={formData.dateOfBirth} onChange={handleInputChange} required data-testid="input-athlete-dob" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="phone">Phone Number</Label>

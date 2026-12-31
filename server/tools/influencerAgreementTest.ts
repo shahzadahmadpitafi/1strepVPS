@@ -116,6 +116,23 @@ async function main() {
   const again = await client()("POST", "/api/auth/influencer/login", { email, password: pw });
   check(again.status === 200 && again.json.needsAgreement === false, "next login goes to the dashboard", again);
 
+  // the public form is for adults only
+  const apply = (dob: string | undefined, who: string) => client()("POST", "/api/athlete-applications", { fullName: "Form Test", email: `${who}-${run}@example.com`, sport: "Running", message: "Test", dateOfBirth: dob });
+  const teen = new Date(); teen.setUTCFullYear(teen.getUTCFullYear() - 16);
+  check((await apply(undefined, "nodob")).status === 400, "form needs a date of birth");
+  check((await apply(teen.toISOString().slice(0, 10), "teen")).status === 400, "under-18 is refused");
+  check((await db.query(`SELECT 1 FROM athlete_applications WHERE email = $1`, [`teen-${run}@example.com`])).rowCount === 0, "under-18 details are not stored");
+  check((await apply("2001-02-30", "bad")).status === 400, "impossible date is refused");
+  check((await apply("1990-05-04", "adult")).status === 200, "adult can apply");
+
+  // switching an influencer off must stop their codes
+  const codes = async () => (await db.query(`SELECT COUNT(*) FILTER (WHERE v.is_active)::int v, COUNT(*) FILTER (WHERE c.is_active)::int c FROM influencer_discount_variants v LEFT JOIN coupons c ON UPPER(c.code) = UPPER(v.full_code) WHERE v.athlete_profile_id = $1`, [prof.id])).rows[0];
+  check((await codes()).c > 0, "code works before deactivating");
+  check((await admin("PATCH", `/api/admin/athlete-profiles/${prof.id}`, { is_active: false })).status === 200, "admin deactivates the influencer");
+  const off = await codes();
+  check(off.v === 0 && off.c === 0, "their codes are switched off", off);
+  console.log("INACTIVE_PROFILE " + prof.id);
+
   // reject after pre-approval, and switching the agreement off
   const id2 = await newApplication("Second Person", `two-${run}@example.com`);
   await admin("POST", `/api/admin/athlete-applications/${id2}/pre-approve`, { scores: all(2), evidence: all("ig") });
