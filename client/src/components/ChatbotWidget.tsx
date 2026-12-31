@@ -17,7 +17,13 @@ type Message = {
 export function ChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [location] = useLocation();
-  const hideOnPhone = /^\/(checkout|cart)/.test(location);
+  const [cookieChoicePending, setCookieChoicePending] = useState(() => !localStorage.getItem("cookie_consent_1strep"));
+  useEffect(() => {
+    const done = () => setCookieChoicePending(false);
+    window.addEventListener("cookieConsentChanged", done);
+    return () => window.removeEventListener("cookieConsentChanged", done);
+  }, []);
+  const hideOnPhone = cookieChoicePending || /^\/(checkout|cart)/.test(location);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);

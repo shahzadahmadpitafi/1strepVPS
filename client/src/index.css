@@ -884,3 +884,7 @@ img, video, iframe {
   background-color: #fff; color: #111827; border-color: #d1d5db;
 }
 .voucher-light input::placeholder, .voucher-light textarea::placeholder { color: #9ca3af; }
+
+/* Influencer page accent: brand black and white on phones */
+:root { --ath-accent: #C9A84C; --ath-glow: #C9A84C15; }
+@media (max-width: 767px) { :root { --ath-accent: #FFFFFF; --ath-glow: #FFFFFF10; } }

@@ -61,6 +61,7 @@ type ProductVariant = {
 };
 
 export default function ProductDetailPageClean() {
+  const lazyOnPhone = window.matchMedia('(max-width: 767px)').matches ? ("lazy" as const) : undefined;
   const { id } = useParams();
   const [, setLocation] = useLocation();
   const { addToCart, items: cartItems } = useCart();
@@ -281,7 +282,9 @@ export default function ProductDetailPageClean() {
     const addImage = (url: string, label: string, color?: string) => {
       if (!url) return;
       
-      const existingIndex = addedUrls.get(url);
+      // On phones the same photo saved under two addresses counts once (it was repeating in the swipe gallery)
+      const key = lazyOnPhone ? url.split('?')[0].split('/').pop()! : url;
+      const existingIndex = addedUrls.get(key);
       if (existingIndex !== undefined) {
         // URL already exists - if new one has color info, update it
         if (color && !images[existingIndex].color) {
@@ -289,7 +292,7 @@ export default function ProductDetailPageClean() {
           images[existingIndex].label = label;
         }
       } else {
-        addedUrls.set(url, images.length);
+        addedUrls.set(key, images.length);
         images.push({ url, label, color });
       }
     };
@@ -643,7 +646,7 @@ export default function ProductDetailPageClean() {
             onMouseMove={handleViewerMouseMove}
             style={{ cursor: viewerZoomed ? 'zoom-out' : 'zoom-in' }}
           >
-            <img
+            <img loading={lazyOnPhone}
               src={convertToDirectUrl(filteredGalleryImages[activeImageIndex]?.url || product.imageUrl)}
               alt={`${product.name} - Full View`}
               className="select-none transition-transform duration-200 ease-out"
@@ -676,7 +679,7 @@ export default function ProductDetailPageClean() {
                       : 'border-gray-600 opacity-70 hover:opacity-100 hover:border-gray-400'
                   }`}
                 >
-                  <img
+                  <img loading={lazyOnPhone}
                     src={convertToDirectUrl(image.url)}
                     alt={image.label}
                     className="w-full h-full object-cover object-top"
@@ -725,7 +728,7 @@ export default function ProductDetailPageClean() {
                         key={`mobile-main-${index}`}
                         className="flex-shrink-0 w-full aspect-[4/5] max-h-[45vh] snap-center bg-gray-900"
                       >
-                        <img
+                        <img loading={index === 0 ? undefined : lazyOnPhone}
                           src={convertToDirectUrl(image.url)}
                           alt={`${product.name} - ${image.label || `View ${index + 1}`}`}
                           className="w-full h-full object-contain"
@@ -747,7 +750,7 @@ export default function ProductDetailPageClean() {
                     onMouseLeave={() => setShowLens(false)}
                     onMouseMove={handleMainImageMouseMove}
                   >
-                    <img
+                    <img loading={lazyOnPhone}
                       src={convertToDirectUrl(filteredGalleryImages[activeImageIndex]?.url || product.imageUrl)}
                       alt={`${product.name} - ${filteredGalleryImages[activeImageIndex]?.label || 'Product'}`}
                       className="w-full h-full object-cover object-top transition-all duration-300"
@@ -787,7 +790,7 @@ export default function ProductDetailPageClean() {
                       />
                     ) : (
                       /* Show second gallery image when not hovering */
-                      <img
+                      <img loading={lazyOnPhone}
                         src={convertToDirectUrl(filteredGalleryImages[1]?.url || product.hoverImageUrl || filteredGalleryImages[0]?.url || product.imageUrl)}
                         alt={`${product.name} - ${filteredGalleryImages[1]?.label || 'Alternate View'}`}
                         className="w-full h-full object-cover object-top cursor-pointer"
@@ -839,7 +842,7 @@ export default function ProductDetailPageClean() {
                     }`}
                     data-testid={`button-thumbnail-${index}`}
                   >
-                    <img
+                    <img loading={lazyOnPhone}
                       src={convertToDirectUrl(image.url)}
                       alt={`${product.name} - ${image.label}`}
                       className="w-full h-full object-cover object-top"
@@ -1050,7 +1053,7 @@ export default function ProductDetailPageClean() {
             {/* Show static image below video if both exist */}
             {product.videoUrl && product.imageUrl && (
               <div className="aspect-square rounded-md overflow-hidden bg-gray-900">
-                <img
+                <img loading={lazyOnPhone}
                   src={convertToDirectUrl(filteredGalleryImages[activeImageIndex]?.url || product.imageUrl)}
                   alt={`${product.name}`}
                   className="w-full h-full object-cover object-top transition-all duration-300"
@@ -1409,7 +1412,7 @@ export default function ProductDetailPageClean() {
                   data-testid={`card-similar-${similarProduct.id}`}
                 >
                   <div className="aspect-square overflow-hidden">
-                    <img
+                    <img loading={lazyOnPhone}
                       src={convertToDirectUrl(similarProduct.imageUrl)}
                       alt={similarProduct.name}
                       className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
@@ -1440,7 +1443,7 @@ export default function ProductDetailPageClean() {
                   data-testid={`card-other-${otherProduct.id}`}
                 >
                   <div className="aspect-square overflow-hidden">
-                    <img
+                    <img loading={lazyOnPhone}
                       src={convertToDirectUrl(otherProduct.imageUrl)}
                       alt={otherProduct.name}
                       className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"

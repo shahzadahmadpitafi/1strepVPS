@@ -69,7 +69,7 @@ export default function GymPartnersBanner() {
   const loop = [...resellers, ...resellers];
 
   return (
-    <div className="w-full bg-black border-b border-white/10 flex items-stretch overflow-hidden" data-testid="gym-partners-banner">
+    <div className="w-full bg-black border-b border-white/10 flex items-stretch overflow-hidden max-md:hidden" data-testid="gym-partners-banner">
       <div className="hidden sm:flex shrink-0 items-center gap-2 pl-4 pr-4 border-r border-white/10 bg-black z-10">
         <ShieldCheck className="w-3.5 h-3.5 text-[#3C83F6]" />
         <span className="text-white text-[10.5px] font-bold tracking-[0.14em] uppercase whitespace-nowrap">

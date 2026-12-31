@@ -7,6 +7,7 @@ import {
 import { SiInstagram, SiTiktok, SiYoutube } from 'react-icons/si';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
+import { useSEO } from '@/hooks/useSEO';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -15,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 
-const GOLD = '#C9A84C';
+const GOLD = 'var(--ath-accent)'; // gold on larger screens, white on phones (index.css)
 
 interface FeaturedAthlete {
   id: string;
@@ -31,10 +32,10 @@ interface FeaturedAthlete {
 
 function TierBadge({ tier }: { tier: string }) {
   const map: Record<string, { label: string; style: string }> = {
-    elite:  { label: 'Elite',   style: 'bg-purple-900/80 text-purple-200 border-purple-700' },
-    gold:   { label: 'Gold',    style: 'bg-yellow-900/80 text-yellow-200 border-yellow-700' },
+    elite:  { label: 'Elite',   style: 'bg-purple-900/80 text-purple-200 border-purple-700 max-md:bg-black/80 max-md:text-white max-md:border-white/40' },
+    gold:   { label: 'Gold',    style: 'bg-yellow-900/80 text-yellow-200 border-yellow-700 max-md:bg-black/80 max-md:text-white max-md:border-white/40' },
     silver: { label: 'Silver',  style: 'bg-zinc-700/80 text-zinc-200 border-zinc-600' },
-    bronze: { label: 'Bronze',  style: 'bg-amber-900/80 text-amber-200 border-amber-700' },
+    bronze: { label: 'Bronze',  style: 'bg-amber-900/80 text-amber-200 border-amber-700 max-md:bg-black/80 max-md:text-white max-md:border-white/40' },
   };
   const { label, style } = map[tier] ?? map.bronze;
   return (
@@ -91,6 +92,7 @@ export default function AthleteProgram() {
   });
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
+  useSEO({ title: 'Influencer Programme', description: 'Apply to the 1stRep influencer programme: your own code, store credit and commission on sales.' });
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -138,7 +140,7 @@ export default function AthleteProgram() {
         {/* Background image */}
         <div
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=80&w=2070')", filter: 'brightness(0.3)' }}
+          style={{ backgroundImage: `url('https://images.unsplash.com/photo-1517836357463-d25dfeac3438?${window.matchMedia('(max-width: 767px)').matches ? 'q=60&w=828' : 'q=80&w=2070'}')`, filter: 'brightness(0.3)' }}
         />
         {/* Gold gradient wash at bottom */}
         <div className="absolute bottom-0 left-0 right-0 h-40" style={{ background: 'linear-gradient(to top, #0D0D0D, transparent)' }} />
@@ -456,7 +458,7 @@ export default function AthleteProgram() {
       {/* ── CTA ── */}
       <section className="py-28 px-4 text-center relative overflow-hidden" style={{ background: '#111111' }}>
         {/* Gold glow */}
-        <div className="absolute inset-0 pointer-events-none" style={{ background: `radial-gradient(ellipse at center, ${GOLD}15 0%, transparent 70%)` }} />
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse at center, var(--ath-glow) 0%, transparent 70%)' }} />
         <div className="relative z-10 max-w-3xl mx-auto">
           <ScrollReveal>
             <Trophy className="w-14 h-14 mx-auto mb-8" style={{ color: GOLD }} />

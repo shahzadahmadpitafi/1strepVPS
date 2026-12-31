@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import HeaderClean from '@/components/HeaderClean';
+import { useSEO } from '@/hooks/useSEO';
 import { SaleOrHero } from '@/components/SaleBanner';
 import BoxingDayPicks from '@/components/BoxingDayPicks';
 import AdLandingPicks from '@/components/AdLandingPicks';
@@ -51,6 +52,7 @@ type HeroImage = {
 const defaultHeroMedia: { type: 'video' | 'image'; src: string }[] = [];
 
 export default function HomeCleanMinimal() {
+  useSEO({ title: "1stRep | Gym Wear and Activewear UK" });
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
@@ -201,6 +203,7 @@ export default function HomeCleanMinimal() {
   return (
     <div className="min-h-screen bg-gray-900 w-full max-w-full overflow-x-hidden">
       <HeaderClean />
+      <h1 className="sr-only">1stRep gym wear and activewear for men and women, UK</h1>
       {/* Visitors from the Boxing Day ad see the half-price products first */}
       <AdLandingPicks />
       {/* While the Black Friday sale is running, its banner replaces the hero (switches itself on and off) */}

@@ -126,9 +126,9 @@ export function CookieConsent() {
       data-testid="cookie-consent-banner"
     >
       <Card className="max-w-4xl mx-auto border-2 shadow-2xl">
-        <div className="p-3 md:p-6">
+        <div className="p-3 max-md:p-2.5 md:p-6">
           {/* Header */}
-          <div className="flex items-center justify-between gap-4 mb-1 md:mb-4">
+          <div className="flex items-center justify-between gap-4 mb-1 md:mb-4 max-md:hidden">
             <div className="flex items-center gap-2">
               <Cookie className="h-5 w-5 text-primary" />
               <h2 className="!text-sm md:!text-xl font-bold">Cookie Settings</h2>
@@ -146,7 +146,7 @@ export function CookieConsent() {
           </div>
 
           {/* Main Message */}
-          <p className="text-xs md:hidden text-muted-foreground mb-2">We use essential cookies to run the shop. With your consent we also use analytics, advertising and preference cookies.</p>
+          <p className="text-xs md:hidden text-muted-foreground mb-1">We use essential cookies. Analytics and advertising cookies only if you agree.</p>
           <p className="hidden md:block text-sm text-muted-foreground mb-4">
             We use cookies to enhance your browsing experience, serve personalised content, and analyse our traffic. 
             By clicking "Accept All", you consent to our use of cookies. You can also customise your preferences or reject non-essential cookies.
@@ -224,11 +224,12 @@ export function CookieConsent() {
           )}
 
           {/* Toggle Details Button */}
+          <div className="max-md:flex max-md:items-center max-md:justify-between">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setShowDetails(!showDetails)}
-            className="mb-1 md:mb-4 h-7 md:h-8 text-xs"
+            className="mb-1 md:mb-4 h-7 md:h-8 text-xs max-md:h-6 max-md:px-1"
             data-testid="button-toggle-cookie-details"
           >
             {showDetails ? (
@@ -243,6 +244,11 @@ export function CookieConsent() {
               </>
             )}
           </Button>
+            <span className="md:hidden text-[11px] text-muted-foreground space-x-3 mb-1">
+              <Link href="/cookie-policy" className="underline">Cookies</Link>
+              <Link href="/privacy-policy" className="underline">Privacy</Link>
+            </span>
+          </div>
 
           {/* Action Buttons - Equal Prominence */}
           <div className="flex flex-row flex-wrap gap-2 sm:gap-3">
@@ -296,7 +302,7 @@ export function CookieConsent() {
           </div>
 
           {/* Privacy Policy Link */}
-          <p className="text-[11px] md:text-xs text-center text-muted-foreground mt-1.5 md:mt-3">
+          <p className="text-[11px] md:text-xs text-center text-muted-foreground mt-1.5 md:mt-3 max-md:hidden">
             Read our{" "}
             <Link href="/cookie-policy" className="underline hover:text-primary">
               Cookie Policy

@@ -14,6 +14,7 @@ import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { fadeIn, staggerItem } from "@/lib/animations";
 import { type Product } from "@shared/schema";
+import { useSEO } from "@/hooks/useSEO";
 
 // Static fallback categories - merged with dynamic categories from API
 const fallbackCategories = ["Hoodies and Jumpers", "T-Shirts", "Leggings", "Vests & Crop Tops", "Shorts", "Jackets", "Hats", "Accessories"];
@@ -100,6 +101,7 @@ const sortOptions = [
 ];
 
 export default function ShopCleanMinimal() {
+  useSEO({ title: "Shop Men's and Women's Gym Wear", description: "Shop 1stRep gym wear for men and women: leggings, sports bras, T-shirts, hoodies and accessories. Free UK delivery on all orders." });
   const [location] = useLocation();
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
@@ -412,7 +414,7 @@ export default function ShopCleanMinimal() {
 
         {/* Results Count */}
         <div className="mb-6">
-          <p className="text-gray-600" data-testid="results-count-clean">
+          <p className="text-gray-600 max-md:min-h-6" data-testid="results-count-clean">
             {siteSettings === undefined || isLoadingProducts ? "" : <>Showing {filteredProducts.length} of {products.filter(p => p.availabilityStatus === 'available').length} products</>}
             {selectedGender && ` for ${selectedGender === 'men' ? 'Men' : 'Women'}`}
             {selectedCategory !== "all" && ` in ${selectedCategory}`}
@@ -422,7 +424,7 @@ export default function ShopCleanMinimal() {
 
         {/* Product Grid - Grouped by Category when showing all */}
         {siteSettings === undefined || isLoadingProducts ? (
-          <div className="text-center py-12">
+          <div className="text-center py-12 max-md:min-h-screen">
             <p className="text-gray-600 text-lg">Loading products...</p>
           </div>
         ) : filteredProducts.length > 0 ? (

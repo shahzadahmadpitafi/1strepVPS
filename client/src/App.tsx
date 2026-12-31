@@ -171,6 +171,7 @@ function Router() {
       <Route path="/yoga" component={YogaPageClean}/>
       <Route path="/studio" component={StudioPageClean}/>
       <Route path="/about" component={AboutUs}/>
+      <Route path="/about-us">{() => <Redirect to="/about" />}</Route>
       <Route path="/sustainability">{() => <Redirect to="/about" />}</Route>
       <Route path="/careers" component={Careers}/>
       <Route path="/press">{() => <Redirect to="/about" />}</Route>
