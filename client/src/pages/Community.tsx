@@ -1,6 +1,6 @@
 import HeaderClean from '@/components/HeaderClean';
 import ScrollReveal from '@/components/ScrollReveal';
-import { Users, Heart, MessageCircle, Camera, MapPin, Calendar, Instagram, Star } from 'lucide-react';
+import { Heart, MessageCircle, Camera, Calendar, Instagram } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect } from 'react';
 
@@ -10,63 +10,35 @@ export default function Community() {
   }, []);
 
   const communityFeatures = [
-    { icon: Users, title: "50K+ Members", description: "Join a thriving community of fitness enthusiasts" },
     { icon: MessageCircle, title: "Connect & Share", description: "Exchange tips, motivation, and success stories" },
-    { icon: Calendar, title: "Exclusive Events", description: "Access to community workouts and meetups" },
+    { icon: Calendar, title: "Exclusive Events", description: "Competitions and events you can enter" },
     { icon: Camera, title: "Get Featured", description: "Share your journey and inspire others" }
-  ];
-
-  const testimonials = [
-    {
-      name: "Michael B.",
-      location: "London",
-      image: "https://images.unsplash.com/photo-1568602471122-7832951cc4c5?q=80&w=200",
-      quote: "The 1stRep community has been incredible for my fitness journey. The support and motivation I get here is unmatched.",
-      rating: 5
-    },
-    {
-      name: "Lisa K.",
-      location: "Manchester",
-      image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=200",
-      quote: "Found my workout buddies through community events. We now train together three times a week!",
-      rating: 5
-    },
-    {
-      name: "David R.",
-      location: "Birmingham",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=200",
-      quote: "The early access to new products is amazing. Being part of this community feels like being part of a family.",
-      rating: 5
-    }
-  ];
-
-  const communityStats = [
-    { number: "50K+", label: "Active Members" },
-    { number: "100+", label: "Events Hosted" },
-    { number: "15", label: "Countries" },
-    { number: "1M+", label: "Social Engagements" }
   ];
 
   const communityWays = [
     {
-      title: "Join Our Discord",
-      description: "Connect with fellow athletes in real-time, share workouts, and get advice.",
-      action: "Join Server"
-    },
-    {
       title: "Follow on Instagram",
-      description: "Get inspired by our community's achievements and share your own journey.",
-      action: "Follow @1stRep"
+      description: "See what the 1stRep crew is training in and share your own sessions.",
+      action: "Follow @1strep_",
+      href: "https://www.instagram.com/1strep_/"
     },
     {
-      title: "Attend Events",
-      description: "Join us for community workouts, product launches, and athlete meetups.",
-      action: "View Events"
+      title: "Enter Events",
+      description: "Take part in 1stRep competitions and training events.",
+      action: "View Events",
+      href: "/events"
     },
     {
-      title: "Become an Ambassador",
-      description: "Take your involvement to the next level as a 1stRep ambassador.",
-      action: "Apply Now"
+      title: "Join the Influencer Programme",
+      description: "Create content with us and earn from your own code.",
+      action: "Apply Now",
+      href: "/athletes"
+    },
+    {
+      title: "Find a Stockist",
+      description: "See where to find 1stRep near you.",
+      action: "Store Locator",
+      href: "/store-locator"
     }
   ];
 
@@ -97,27 +69,12 @@ export default function Community() {
           </ScrollReveal>
           <ScrollReveal delay={0.3}>
             <p className="text-xl md:text-2xl font-light leading-relaxed max-w-3xl mx-auto text-gray-200">
-              Join a global community of athletes who share your passion for fitness and performance.
+              Train with us, share your sessions and meet others who love the work.
             </p>
           </ScrollReveal>
         </div>
 
         <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-white to-transparent" />
-      </section>
-
-      <section className="py-16 px-4 bg-black text-white">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            {communityStats.map((stat, index) => (
-              <ScrollReveal key={index} delay={index * 0.1}>
-                <div className="text-center">
-                  <div className="text-4xl md:text-5xl font-bold mb-2">{stat.number}</div>
-                  <div className="text-gray-400 text-sm uppercase tracking-wider">{stat.label}</div>
-                </div>
-              </ScrollReveal>
-            ))}
-          </div>
-        </div>
       </section>
 
       <section className="py-24 px-4 bg-white">
@@ -129,7 +86,7 @@ export default function Community() {
             </div>
           </ScrollReveal>
           
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid md:grid-cols-3 gap-8">
             {communityFeatures.map((feature, index) => {
               const Icon = feature.icon;
               return (
@@ -142,46 +99,6 @@ export default function Community() {
                 </ScrollReveal>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      <section className="py-24 px-4 bg-gray-50">
-        <div className="max-w-6xl mx-auto">
-          <ScrollReveal>
-            <div className="text-center mb-16">
-              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Testimonials</div>
-              <h2 className="text-5xl font-bold mb-6 text-black">What Our Community Says</h2>
-            </div>
-          </ScrollReveal>
-          
-          <div className="grid md:grid-cols-3 gap-8">
-            {testimonials.map((testimonial, index) => (
-              <ScrollReveal key={index} delay={index * 0.15}>
-                <div className="bg-white p-8 shadow-sm">
-                  <div className="flex items-center gap-4 mb-6">
-                    <img 
-                      src={testimonial.image} 
-                      alt={testimonial.name}
-                      className="w-14 h-14 rounded-full object-cover"
-                    />
-                    <div>
-                      <h3 className="font-bold text-black">{testimonial.name}</h3>
-                      <div className="flex items-center gap-1 text-gray-500 text-sm">
-                        <MapPin className="w-3 h-3" />
-                        {testimonial.location}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 mb-4">
-                    {[...Array(testimonial.rating)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                    ))}
-                  </div>
-                  <p className="text-gray-600 italic">"{testimonial.quote}"</p>
-                </div>
-              </ScrollReveal>
-            ))}
           </div>
         </div>
       </section>
@@ -201,8 +118,8 @@ export default function Community() {
                 <div className="bg-gray-50 p-8 flex flex-col h-full">
                   <h3 className="text-xl font-bold mb-3 text-black">{way.title}</h3>
                   <p className="text-gray-600 mb-6 flex-1">{way.description}</p>
-                  <Button variant="outline" className="w-full">
-                    {way.action}
+                  <Button asChild variant="outline" className="w-full">
+                    <a href={way.href}>{way.action}</a>
                   </Button>
                 </div>
               </ScrollReveal>

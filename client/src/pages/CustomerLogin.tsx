@@ -142,33 +142,10 @@ export default function CustomerLogin() {
                 Elevate Your <br />Performance
               </h1>
               <p className="text-xl text-gray-300 leading-relaxed max-w-md">
-                Join thousands of athletes who trust 1stRep for premium activewear that delivers results.
+                Sign in to track orders, save your favourites and check out faster.
               </p>
             </div>
 
-            {/* Stats */}
-            <div className="grid grid-cols-3 gap-6 pt-8 border-t border-white/20">
-              <div>
-                <div className="text-3xl font-bold">50K+</div>
-                <div className="text-sm text-gray-400">Active Members</div>
-              </div>
-              <div>
-                <div className="text-3xl font-bold">100+</div>
-                <div className="text-sm text-gray-400">Products</div>
-              </div>
-              <div>
-                <div className="text-3xl font-bold">4.9★</div>
-                <div className="text-sm text-gray-400">Rating</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Quote */}
-          <div className="space-y-2">
-            <p className="text-lg italic text-gray-300">
-              "The best activewear I've ever owned. Quality and performance unmatched."
-            </p>
-            <p className="text-sm text-gray-400">- Sarah M., Professional Athlete</p>
           </div>
         </div>
       </div>

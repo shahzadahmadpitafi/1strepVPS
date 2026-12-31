@@ -38,7 +38,7 @@ export default function HomeTacticalDark() {
   // Homepage SEO
   useSEO({
     title: 'Premium Fitness Apparel UK - Athletic Wear for Performance',
-    description: 'Shop premium fitness apparel at 1stRep UK. High-quality athletic wear designed for performance, comfort and style. Free UK shipping on orders over £50.',
+    description: 'Shop premium fitness apparel at 1stRep UK. High-quality athletic wear designed for performance, comfort and style. Free UK delivery on all orders.',
     url: 'https://1strep.com',
     type: 'website',
   });
@@ -178,10 +178,6 @@ export default function HomeTacticalDark() {
                 className="grid grid-cols-3 gap-4 md:gap-8 lg:gap-16 mt-8 md:mt-16"
                 variants={staggerItem}
               >
-                <motion.div variants={counterAnimation}>
-                  <div className="text-2xl md:text-3xl lg:text-4xl font-black text-primary mb-1">50K+</div>
-                  <div className="text-xs md:text-sm text-gray-400 uppercase tracking-wider">Athletes</div>
-                </motion.div>
                 <motion.div variants={counterAnimation}>
                   <div className="text-2xl md:text-3xl lg:text-4xl font-black text-primary mb-1">100%</div>
                   <div className="text-xs md:text-sm text-gray-400 uppercase tracking-wider">Performance</div>

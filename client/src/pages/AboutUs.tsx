@@ -15,7 +15,7 @@ export default function AboutUs() {
     {
       icon: Target,
       title: "Performance First",
-      description: "Engineered for athletes who demand excellence. Every product tested to ensure peak performance."
+      description: "Engineered for athletes who demand excellence. Made to move with you through every session."
     },
     {
       icon: Zap,
@@ -30,15 +30,8 @@ export default function AboutUs() {
     {
       icon: Shield,
       title: "Built to Last",
-      description: "Durability meets sustainability. Designed to withstand intense training while protecting our planet."
+      description: "Hard-wearing pieces designed to stand up to regular training."
     }
-  ];
-
-  const milestones = [
-    { year: "2019", title: "Founded", description: "Started in a small gym in Manchester" },
-    { year: "2020", title: "UK Expansion", description: "Opened distribution centres nationwide" },
-    { year: "2022", title: "Global Reach", description: "Shipped to 15+ countries worldwide" },
-    { year: "2024", title: "50K Athletes", description: "Community of dedicated fitness enthusiasts" }
   ];
 
   return (
@@ -59,11 +52,6 @@ export default function AboutUs() {
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/60" />
         
         <div className="relative z-10 text-center text-white px-4 max-w-5xl mx-auto py-20">
-          <ScrollReveal>
-            <div className="inline-block mb-6 px-6 py-2 bg-white/10 backdrop-blur-sm border border-white/20 text-sm font-semibold tracking-wider uppercase">
-              Est. 2019
-            </div>
-          </ScrollReveal>
           <ScrollReveal delay={0.2}>
             <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold mb-8 leading-tight" data-testid="about-heading">
               Gear That <br />
@@ -107,27 +95,6 @@ export default function AboutUs() {
         <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-white to-transparent" />
       </section>
 
-      {/* Stats Bar */}
-      <section className="py-16 px-4 bg-black text-white">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            {[
-              { number: "50K+", label: "Active Athletes" },
-              { number: "100+", label: "Products" },
-              { number: "15", label: "Countries" },
-              { number: "4.9★", label: "Rating" }
-            ].map((stat, index) => (
-              <ScrollReveal key={index} delay={index * 0.1}>
-                <div className="text-center">
-                  <div className="text-5xl md:text-6xl font-bold mb-2">{stat.number}</div>
-                  <div className="text-gray-400 text-sm uppercase tracking-wider">{stat.label}</div>
-                </div>
-              </ScrollReveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Our Story Section */}
       <section id="story" className="py-24 px-4 bg-white">
         <div className="max-w-7xl mx-auto">
@@ -135,20 +102,19 @@ export default function AboutUs() {
             <ScrollReveal direction="right" className="order-2 lg:order-1">
               <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Our Story</div>
               <h2 className="text-5xl font-bold mb-8 text-black leading-tight">
-                Born From <br />Frustration
+                Made For <br />Training
               </h2>
               <div className="space-y-6 text-gray-700 text-lg leading-relaxed">
                 <p>
-                  1stRep was founded in 2019 by a group of athletes tired of choosing between style and performance. 
-                  We believed there had to be a better way.
+                  1stRep is a UK activewear brand based in Glossop, Derbyshire. We make training and
+                  everyday pieces for men and women.
                 </p>
                 <p>
-                  Starting in a small Manchester gym, we obsessed over every detail. Moisture-wicking that actually works. 
-                  Fabrics that move with you. Construction that survives thousands of workouts.
+                  Comfort, fit and hard-wearing fabrics come first, so your kit keeps up with the session
+                  and still looks good after it.
                 </p>
                 <p>
-                  Today, we're proud to serve a global community of athletes who demand more. Every product we create 
-                  is tested in real training environments by real athletes.
+                  Order online with free UK delivery, or find us through our local stockists.
                 </p>
               </div>
             </ScrollReveal>
@@ -164,32 +130,6 @@ export default function AboutUs() {
                 </div>
               </ParallaxSection>
             </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
-      {/* Timeline */}
-      <section className="py-24 px-4 bg-gray-50">
-        <div className="max-w-6xl mx-auto">
-          <ScrollReveal>
-            <div className="text-center mb-16">
-              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Journey</div>
-              <h2 className="text-5xl font-bold text-black">Our Milestones</h2>
-            </div>
-          </ScrollReveal>
-          
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {milestones.map((milestone, index) => (
-              <ScrollReveal key={index} delay={index * 0.1} direction="up">
-                <div className="relative">
-                  <div className="bg-white p-8 h-full shadow-sm hover:shadow-lg transition-shadow product-card-hover">
-                    <div className="text-6xl font-bold text-gray-200 mb-4">{milestone.year}</div>
-                    <h3 className="text-2xl font-bold mb-3 text-black">{milestone.title}</h3>
-                    <p className="text-gray-600 leading-relaxed">{milestone.description}</p>
-                  </div>
-                </div>
-              </ScrollReveal>
-            ))}
           </div>
         </div>
       </section>
@@ -231,7 +171,7 @@ export default function AboutUs() {
             <Award className="w-20 h-20 mx-auto mb-8 opacity-80" />
             <h2 className="text-4xl md:text-5xl font-bold mb-8">Our Mission</h2>
             <p className="text-2xl md:text-3xl leading-relaxed font-light text-gray-200">
-              To empower athletes worldwide with premium gear that enhances every workout, 
+              To give every athlete premium gear that enhances every workout, 
               every rep, and every moment of progress.
             </p>
           </ScrollReveal>

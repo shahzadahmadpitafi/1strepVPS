@@ -522,6 +522,23 @@ const resetPasswordWithOTPSchema = z.object({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  app.get("/sitemap.xml", async (_req, res) => {
+    const pages = ["/", "/shop", "/new-in", "/training", "/yoga", "/studio", "/modest-clothes", "/indoor-training",
+      "/outdoor-training", "/gift-vouchers", "/events", "/athletes", "/community", "/about", "/store-locator",
+      "/size-guide", "/shipping-returns", "/returns", "/faq", "/contact-support", "/privacy-policy", "/cookie-policy"];
+    const urls = pages.map((p) => `<url><loc>https://1strep.com${p}</loc></url>`);
+    try {
+      const result: any = await db.execute(sql`SELECT id, updated_at FROM products WHERE is_active ORDER BY created_at DESC`);
+      for (const row of (result.rows ?? result) as any[]) {
+        const changed = row.updated_at ? `<lastmod>${new Date(row.updated_at).toISOString().slice(0, 10)}</lastmod>` : "";
+        urls.push(`<url><loc>https://1strep.com/product/${encodeURIComponent(row.id)}</loc>${changed}</url>`);
+      }
+    } catch (error) {
+      console.error("[sitemap] could not list products:", error);
+    }
+    res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);
+  });
+
   
   // Image Proxy - handles external image URLs (Dropbox, Google Drive, etc.)
   app.get("/api/image-proxy", async (req, res) => {
@@ -20984,7 +21001,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         {
           question: "Do you ship internationally?",
-          answer: "Yes, we ship to most countries worldwide. Shipping costs and delivery times vary by destination. You can see the exact cost and estimated delivery time at checkout.",
+          answer: "At the moment we deliver within the UK only. International delivery is coming soon.",
           category: "shipping",
           tags: ["shipping", "international", "worldwide"],
           isActive: true,

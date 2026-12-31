@@ -1,4 +1,4 @@
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, Redirect } from "wouter";
 import { initMetaPixel, trackPageView } from "@/lib/metaPixel";
 import { lazy, Suspense, useState, useEffect, type ComponentType } from "react";
 import { queryClient } from "./lib/queryClient";
@@ -34,9 +34,7 @@ const TrainingPageClean = lazyPage(() => import("@/pages/TrainingPageClean"));
 const YogaPageClean = lazyPage(() => import("@/pages/YogaPageClean"));
 const StudioPageClean = lazyPage(() => import("@/pages/StudioPageClean"));
 const AboutUs = lazyPage(() => import("@/pages/AboutUs"));
-const Sustainability = lazyPage(() => import("@/pages/Sustainability"));
 const Careers = lazyPage(() => import("@/pages/Careers"));
-const Press = lazyPage(() => import("@/pages/Press"));
 const StoreLocatorPage = lazyPage(() => import("@/pages/StoreLocatorPage"));
 const AthleteProgram = lazyPage(() => import("@/pages/AthleteProgram"));
 const AthleteDashboard = lazyPage(() => import("@/pages/AthleteDashboard"));
@@ -173,9 +171,9 @@ function Router() {
       <Route path="/yoga" component={YogaPageClean}/>
       <Route path="/studio" component={StudioPageClean}/>
       <Route path="/about" component={AboutUs}/>
-      <Route path="/sustainability" component={Sustainability}/>
+      <Route path="/sustainability">{() => <Redirect to="/about" />}</Route>
       <Route path="/careers" component={Careers}/>
-      <Route path="/press" component={Press}/>
+      <Route path="/press">{() => <Redirect to="/about" />}</Route>
       <Route path="/store-locator" component={StoreLocatorPage}/>
       <Route path="/athletes" component={AthleteProgram}/>
       <Route path="/athlete-program" component={AthleteProgram}/>

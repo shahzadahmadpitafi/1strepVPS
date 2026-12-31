@@ -353,8 +353,8 @@ export default function YogaPageClean() {
                     <Leaf className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <h4 className="text-white font-semibold text-lg mb-1">Eco-Friendly Materials</h4>
-                    <p className="text-white/70">Sustainable fabrics for mindful movement</p>
+                    <h4 className="text-white font-semibold text-lg mb-1">Soft, Stretchy Fabrics</h4>
+                    <p className="text-white/70">Comfortable fabrics that move with you</p>
                   </div>
                 </div>
               </div>

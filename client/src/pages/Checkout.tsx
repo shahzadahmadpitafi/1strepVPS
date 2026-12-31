@@ -1883,7 +1883,7 @@ export default function Checkout() {
                         <Truck className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" aria-hidden="true" />
                         <div>
                           <p className="text-xs md:text-sm font-semibold">Free Shipping</p>
-                          <p className="text-xs text-muted-foreground">On orders over £{freeShippingThreshold.toFixed(2)}</p>
+                          <p className="text-xs text-muted-foreground">{freeShippingThreshold > 0 ? `On orders over £${freeShippingThreshold.toFixed(2)}` : "On all UK orders"}</p>
                         </div>
                       </div>
                     )}

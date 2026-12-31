@@ -20,7 +20,7 @@ interface SEOProps {
 
 const SITE_NAME = '1stRep';
 const PRODUCTION_DOMAIN = 'https://1strep.com';
-const DEFAULT_DESCRIPTION = 'Premium fitness apparel designed for performance, comfort and style. Free UK shipping on orders over £50.';
+const DEFAULT_DESCRIPTION = 'Premium fitness apparel designed for performance, comfort and style. Free UK delivery on all orders.';
 const DEFAULT_IMAGE = '/og-image.jpg';
 
 export function useSEO({
@@ -67,10 +67,13 @@ export function useSEO({
     updateMetaTag('meta[name="twitter:image"]', pageImage);
     updateMetaTag('meta[name="twitter:url"]', pageUrl);
     
-    const canonical = document.querySelector('link[rel="canonical"]');
-    if (canonical) {
-      canonical.setAttribute('href', pageUrl);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
     }
+    canonical.setAttribute('href', pageUrl);
     
     const existingProductSchema = document.querySelector('script[data-schema="product"]');
     if (existingProductSchema) {

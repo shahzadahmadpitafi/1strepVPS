@@ -36,7 +36,7 @@ export default function FAQ() {
       questions: [
         {
           q: "How long does shipping take?",
-          a: "Standard delivery takes 3-5 business days, while Express delivery takes 1-2 business days. Free standard shipping is available on orders over £50."
+          a: "UK delivery takes 3-5 business days and is free on all orders, with no minimum spend."
         },
         {
           q: "Do you ship internationally?",

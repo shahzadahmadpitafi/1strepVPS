@@ -6,7 +6,7 @@ export default function FeatureSection() {
     {
       icon: Truck,
       title: "Free Shipping",
-      description: "Free delivery on orders over £75. Fast, reliable shipping worldwide.",
+      description: "Free UK delivery on all orders, with no minimum spend.",
       color: "text-blue-500"
     },
     {
@@ -18,13 +18,13 @@ export default function FeatureSection() {
     {
       icon: Recycle,
       title: "Sustainable Materials",
-      description: "Made from recycled and sustainable materials without compromising performance.",
+      description: "Hard-wearing fabrics chosen for comfort and performance.",
       color: "text-emerald-500"
     },
     {
       icon: Users,
       title: "Athlete Tested",
-      description: "Tested by professional athletes and fitness enthusiasts worldwide.",
+      description: "Made for athletes and fitness enthusiasts.",
       color: "text-purple-500"
     }
   ];

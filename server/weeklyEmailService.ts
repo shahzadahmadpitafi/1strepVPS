@@ -215,7 +215,7 @@ export function buildWeeklyEmailHtml(opts: {
             <tr>
               <td style="padding-top:16px;">
                 <span style="font-size:11px;color:${C.body};font-family:${FONT};">
-                  Free delivery over £75 &nbsp; · &nbsp; 30-day returns &nbsp; · &nbsp; UK stock
+                  Free UK delivery &nbsp; · &nbsp; 30-day returns &nbsp; · &nbsp; UK stock
                 </span>
               </td>
             </tr>
@@ -325,7 +325,7 @@ export function buildWeeklyEmailHtml(opts: {
                 <p style="margin:0 0 3px;font-size:20px;font-weight:900;color:${C.heading};
                   font-family:${FONT};">FREE</p>
                 <p style="margin:0;font-size:9px;font-weight:600;letter-spacing:2px;
-                  text-transform:uppercase;color:${C.body};font-family:${FONT};">Delivery Over £75</p>
+                  text-transform:uppercase;color:${C.body};font-family:${FONT};">UK Delivery</p>
               </td>
               <td width="25%" style="text-align:center;padding:22px 8px;
                 border-right:1px solid ${C.border};">

@@ -168,7 +168,7 @@ export default function StoreLocatorPage() {
           <ScrollReveal>
             <h2 className="text-4xl md:text-5xl font-bold mb-8">Can't Visit a Store?</h2>
             <p className="text-xl leading-relaxed text-gray-200 mb-12">
-              Shop online with free delivery on orders over £50 and easy returns within 30 days.
+              Shop online with free UK delivery on all orders and easy returns within 30 days.
             </p>
             <Button 
               asChild 

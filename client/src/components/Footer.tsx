@@ -74,9 +74,7 @@ export default function Footer() {
       title: "Company",
       links: [
         { label: "About Us", href: "/about" },
-        { label: "Sustainability", href: "/sustainability" },
         { label: "Careers", href: "/careers" },
-        { label: "Press", href: "/press" },
         { label: "Reseller Portal", href: "/reseller/login" }
       ]
     },

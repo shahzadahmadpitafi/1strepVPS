@@ -176,7 +176,7 @@ export default function CartSheet({ children }: CartSheetProps) {
               {freeShippingEnabled && (
                 <div className="space-y-1">
                   <div className="text-xs font-semibold text-primary">Free Shipping</div>
-                  <div className="text-xs text-muted-foreground">Orders over £{freeShippingThreshold.toFixed(2)}</div>
+                  <div className="text-xs text-muted-foreground">{freeShippingThreshold > 0 ? `Orders over £${freeShippingThreshold.toFixed(2)}` : "On all UK orders"}</div>
                 </div>
               )}
               <div className="space-y-1">

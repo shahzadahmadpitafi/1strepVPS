@@ -871,7 +871,7 @@ export async function seedDatabase() {
       const chatbotSeedData = [
         {
           question: "What is your shipping policy?",
-          answer: "Standard UK delivery takes 3-5 business days and costs £4.99. Express delivery (1-2 business days) is available for £9.99. Free shipping on orders over £50. International shipping varies by destination.",
+          answer: "UK delivery takes 3-5 business days and is free on all orders, with no minimum spend.",
           category: "shipping",
           tags: ["shipping", "delivery", "policy"],
           isActive: true,
@@ -879,7 +879,7 @@ export async function seedDatabase() {
         },
         {
           question: "What are your shipping policies?",
-          answer: "We offer standard UK delivery (3-5 business days, £4.99) and express delivery (1-2 business days, £9.99). Orders over £50 ship free within the UK. International shipping available with costs calculated at checkout.",
+          answer: "We deliver within the UK. Delivery takes 3-5 business days and is free on every order.",
           category: "shipping",
           tags: ["shipping", "delivery", "policies"],
           isActive: true,

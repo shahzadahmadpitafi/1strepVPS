@@ -573,7 +573,7 @@ export async function sendReferralInvitationEmail(details: {
           <p style="color: #a5b4fc; margin: 15px 0 0; font-size: 16px;">Get <strong>${details.discountValue}</strong> off your first order!</p>
         </div>
         <p style="color: #B0B0B0; line-height: 1.6; margin: 0 0 20px;">
-          Join thousands of athletes who trust 1stRep for premium activewear that delivers results.
+          Premium activewear from 1stRep, with free UK delivery on every order.
         </p>
         ${ctaButton('Claim Your Discount', `https://1strep.com/shop-clean?ref=${details.referralCode}`)}
       </td>

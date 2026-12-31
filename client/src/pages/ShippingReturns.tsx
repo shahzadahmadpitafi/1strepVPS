@@ -8,24 +8,10 @@ export default function ShippingReturns() {
   const shippingOptions = [
     {
       icon: Truck,
-      title: "Standard Delivery",
+      title: "UK Delivery",
       time: "3-5 Business Days",
-      cost: "£4.99",
-      description: "Reliable delivery to your doorstep"
-    },
-    {
-      icon: Package,
-      title: "Express Delivery",
-      time: "1-2 Business Days",
-      cost: "£9.99",
-      description: "Fast tracked delivery service"
-    },
-    {
-      icon: MapPin,
-      title: "Free Standard Shipping",
-      time: "3-5 Business Days",
-      cost: "Free on orders over £50",
-      description: "No minimum on Express"
+      cost: "Free on all orders",
+      description: "No minimum spend"
     }
   ];
 

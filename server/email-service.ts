@@ -913,7 +913,7 @@ const createWelcomeEmail = (userDetails: {
         </p>
         <table cellpadding="0" cellspacing="0" style="width:100%;">
           ${checkRow('Explore our premium activewear collections')}
-          ${checkRow('Enjoy free delivery on orders over &pound;100')}
+          ${checkRow('Enjoy free UK delivery on every order')}
           ${checkRow('Track your orders and manage your account')}
           ${userDetails.isReseller ? checkRow('Access wholesale pricing and your reseller dashboard') : checkRow('Join the community — tag us <strong style="color:#FAFAF8;">@1strep</strong> in your training')}
         </table>
@@ -1489,7 +1489,7 @@ const createReferralInvitationEmail = (details: {
           <ul style="list-style: none; padding: 0;">
             <li style="padding: 8px 0;">Premium quality fitness apparel</li>
             <li style="padding: 8px 0;">Tactical/outdoor inspired designs</li>
-            <li style="padding: 8px 0;">Free delivery on orders over £100</li>
+            <li style="padding: 8px 0;">Free UK delivery on every order</li>
             <li style="padding: 8px 0;">UK-based with fast delivery</li>
           </ul>
           
