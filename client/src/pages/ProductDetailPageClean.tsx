@@ -18,6 +18,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import ProductReviews from '@/components/ProductReviews';
+import SizeGuide from '@/pages/SizeGuide';
 import { useSEO } from '@/hooks/useSEO';
 import { sortSizes } from '@/lib/utils';
 import { convertToDirectUrl } from '@/lib/imageUtils';
@@ -64,7 +65,7 @@ export default function ProductDetailPageClean() {
   const lazyOnPhone = window.matchMedia('(max-width: 767px)').matches ? ("lazy" as const) : undefined;
   const { id } = useParams();
   const [, setLocation] = useLocation();
-  const { addToCart, items: cartItems } = useCart();
+  const { addToCart, items: cartItems, freeShippingEnabled, freeShippingThreshold } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const cartItemCount = (cartItems || []).reduce((sum, item) => sum + item.quantity, 0);
   const { toast } = useToast();
@@ -402,6 +403,25 @@ export default function ProductDetailPageClean() {
     return activeVariantsForColor.map(v => v.size);
   }, [selectedColor, variants, product?.sizes]);
   
+  // Phones: start with a colour chosen (the one tapped in the shop, else the first in stock)
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 767px)').matches || !product?.colors?.length || !variants.length) return;
+    if (selectedColor && product.colors.includes(selectedColor)) return;
+    const same = (a: string, b: string) => a.toLowerCase().trim() === b.toLowerCase().trim();
+    const tapped = new URLSearchParams(window.location.search).get('color');
+    setSelectedColor(
+      product.colors.find((c) => !!tapped && same(c, tapped)) ||
+      product.colors.find((c) => variants.some((v) => v.color && same(v.color, c) && v.isActive !== false && ((v as any).stockQuantity ?? 0) > 0)) ||
+      product.colors[0]
+    );
+  }, [product?.id, variants.length]);
+
+  // Phones: the size guide opens over the page, so the choices are not lost
+  const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+  // Same data the review list uses, for the stars under the name
+  const { data: ratingRows = [] } = useQuery<{ rating: number }[]>({ queryKey: [`/api/products/${id}/reviews`], enabled: !!id });
+  const ratingAverage = ratingRows.length ? ratingRows.reduce((sum, r) => sum + r.rating, 0) / ratingRows.length : 0;
+
   // When color changes, reset size if current size is not available for that color
   useEffect(() => {
     if (selectedSize && availableSizesForColor.length > 0) {
@@ -858,6 +878,19 @@ export default function ProductDetailPageClean() {
                 <h1 className="text-2xl font-bold text-white mb-1" data-testid="text-product-name-mobile">
                   {product.name}
                 </h1>
+                {ratingRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('product-reviews')?.scrollIntoView({ behavior: 'smooth' })}
+                    className="md:hidden flex items-center gap-2 mb-2 text-sm text-gray-300"
+                    data-testid="button-rating-summary"
+                  >
+                    <span aria-hidden="true" className="tracking-widest text-white">
+                      {'★'.repeat(Math.round(ratingAverage))}<span className="text-gray-600">{'★'.repeat(5 - Math.round(ratingAverage))}</span>
+                    </span>
+                    <span className="underline">{ratingAverage.toFixed(1)} ({ratingRows.length} review{ratingRows.length === 1 ? '' : 's'})</span>
+                  </button>
+                )}
                 <div className="flex items-center gap-3 flex-wrap">
                   <p className="text-2xl font-semibold text-primary" data-testid="text-product-price-mobile">
                     £{effectivePrices.isOnSale ? effectivePrices.salePrice!.toFixed(2) : effectivePrices.retailPrice.toFixed(2)}
@@ -905,13 +938,18 @@ export default function ProductDetailPageClean() {
               {/* Mobile Size Selection */}
               {product.sizes && product.sizes.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-white mb-2">
-                    Size {selectedColor && variants.length > 0 && (
-                      <span className="text-gray-400 font-normal">
-                        (Available for {selectedColor})
-                      </span>
-                    )}
-                  </label>
+                  <div className="flex items-center justify-between gap-3 mb-2">
+                    <label className="block text-sm font-medium text-white">
+                      Size {selectedColor && variants.length > 0 && (
+                        <span className="text-gray-400 font-normal">
+                          (Available for {selectedColor})
+                        </span>
+                      )}
+                    </label>
+                    <button type="button" onClick={() => setIsSizeGuideOpen(true)} className="md:hidden shrink-0 text-sm text-white underline" data-testid="button-size-guide">
+                      Size guide
+                    </button>
+                  </div>
                   <div className="flex gap-2 flex-wrap">
                     {sortSizes(product.sizes).map((size) => {
                       const isAvailable = availableSizesForColor.includes(size);
@@ -966,7 +1004,9 @@ export default function ProductDetailPageClean() {
                 <Button
                   size="lg"
                   onClick={handleAddToCart}
-                  disabled={(!!product.sizes?.length && !selectedSize) || (!!product.colors?.length && !selectedColor) || currentVariantStatus === 'out_of_stock' || currentVariantStatus === 'coming_soon'}
+                  disabled={window.matchMedia('(max-width: 767px)').matches
+                    ? !!selectedSize && (currentVariantStatus === 'out_of_stock' || currentVariantStatus === 'coming_soon')
+                    : (!!product.sizes?.length && !selectedSize) || (!!product.colors?.length && !selectedColor) || currentVariantStatus === 'out_of_stock' || currentVariantStatus === 'coming_soon'}
                   className="flex-1 bg-white text-black hover:bg-gray-200 py-6"
                   data-testid="button-add-to-cart-mobile-inline"
                 >
@@ -983,6 +1023,9 @@ export default function ProductDetailPageClean() {
                   <Heart className={`h-5 w-5 ${product && isInWishlist(product.id) ? 'fill-red-500 text-red-500' : 'text-white'}`} />
                 </Button>
               </div>
+              <p className="md:hidden text-center text-xs text-gray-300" data-testid="text-reassurance-mobile">
+                {freeShippingEnabled && freeShippingThreshold <= 0 ? 'Free UK delivery · ' : ''}30-day returns
+              </p>
 
               {/* Mobile: Model Info */}
               {product.modelInfo && (
@@ -1392,11 +1435,13 @@ export default function ProductDetailPageClean() {
         
         {/* Product Reviews Section */}
         {product && (
+          <div id="product-reviews" className="scroll-mt-32">
           <ProductReviews 
             productId={product.id} 
             productName={product.name}
             currentUserId={authData?.id || null}
           />
+          </div>
         )}
         
         {/* Similar Products Section */}
@@ -1464,6 +1509,18 @@ export default function ProductDetailPageClean() {
       </div>
       
       
+      <Sheet open={isSizeGuideOpen} onOpenChange={setIsSizeGuideOpen}>
+        <SheetContent side="bottom" className="h-[85vh] flex flex-col p-0 z-[100000]">
+          <SheetHeader className="px-4 pt-6 pb-2 text-left">
+            <SheetTitle>Size guide</SheetTitle>
+          </SheetHeader>
+          {/* the page's own back link and big heading are not needed inside the sheet */}
+          <div className="flex-1 overflow-y-auto [&>div]:min-h-0 [&>div>div:nth-child(-n+2)]:hidden">
+            <SizeGuide />
+          </div>
+        </SheetContent>
+      </Sheet>
+
       {/* Phones: price and buy button that stay on screen */}
       {product && !inlineBuyVisible && !isMobileSizeSheetOpen && (() => {
         const needsChoice = (!!product.colors?.length && !selectedColor) || (!!product.sizes?.length && !selectedSize);

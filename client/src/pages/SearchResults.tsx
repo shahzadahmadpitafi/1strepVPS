@@ -83,7 +83,7 @@ export default function SearchResults() {
               />
               <Button
                 type="submit"
-                className="absolute right-2 top-1/2 transform -translate-y-1/2"
+                className="absolute right-2 top-1/2 transform -translate-y-1/2 max-md:!absolute"
                 data-testid="button-search"
               >
                 Search

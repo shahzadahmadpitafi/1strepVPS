@@ -56,6 +56,9 @@ export default function ProductCardClean({
   const [imageError, setImageError] = useState(false);
   const [hoverImageError, setHoverImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const productHref = colors?.length === 1 && window.matchMedia('(max-width: 767px)').matches
+    ? `/product/${id}?color=${encodeURIComponent(colors[0])}`
+    : `/product/${id}`;
   const { toast } = useToast();
 
   // Check if user is authenticated
@@ -161,7 +164,7 @@ export default function ProductCardClean({
         onMouseLeave={() => setIsHovered(false)}
         data-testid={`card-product-clean-${id}`}
       >
-        <Link href={`/product/${id}`}>
+        <Link href={productHref}>
           <div className="relative aspect-[4/5] overflow-hidden rounded-md bg-gray-100 mb-3 cursor-pointer">
             {!imageLoaded && !imageError && (
               <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-gray-200 via-gray-100 to-gray-200">
@@ -205,7 +208,7 @@ export default function ProductCardClean({
         </Link>
 
         <div className="flex-1 flex flex-col space-y-2">
-          <Link href={`/product/${id}`} className="flex-1">
+          <Link href={productHref} className="flex-1">
             <h3 className="text-xs sm:text-sm font-semibold text-black cursor-pointer hover:text-gray-700 line-clamp-2 leading-tight" data-testid={`text-product-name-clean-${id}`}>
               {name}
             </h3>
