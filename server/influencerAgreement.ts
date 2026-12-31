@@ -92,7 +92,24 @@ const shell = (title: string, body: string) => `<div style="font-family:Arial,sa
   <div style="color:#fff;font-size:11px;letter-spacing:3px;text-transform:uppercase;font-weight:700">1stRep Influencer Programme</div>
   <h2 style="margin:10px 0 16px;color:#fff">${title}</h2>${body}<p style="color:#777;font-size:12px;margin-top:24px">1stRep &middot; 1strep.com</p></div></div>`;
 const button = (text: string, url: string) => `<p style="margin:22px 0"><a href="${url}" style="display:inline-block;background:#fff;color:#000;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:3px">${esc(text)}</a></p>`;
-const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// "José O'Neil-Smith" and "jose oneil smith" are the same signature.
+const norm = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s'’.\-]/g, "");
+/** Notes such as "[confirm: VAT treatment]" still left in the agreement text. */
+export const unfinishedNotes = (body: string): string[] => String(body || "").match(/\[[^\]\n]{3,}\]/g) || [];
+
+async function sendSignEmail(appRow: any, v: any, isNewAccount: boolean): Promise<boolean> {
+  const email = String(appRow.email).trim();
+  const loginUrl = `${SITE}/influencer-login?redirect=${encodeURIComponent("/influencer-agreement")}`;
+  const pwUrl = `${SITE}/forgot-password?email=${encodeURIComponent(email)}`;
+  const first = esc(String(appRow.full_name || "").trim().split(" ")[0] || "there");
+  return sendEmail(email, "You're pre-approved: please review and sign your 1stRep agreement", shell("You're pre-approved", `<p>Hi ${first},</p>
+    <p>Thank you for applying to the 1stRep Influencer Programme. We would like to take you forward. There is one more step before your account goes live: please read and sign the agreement.</p>
+    ${isNewAccount ? `<p><strong>1. Set your password.</strong> We have created a 1stRep account for <strong>${esc(email)}</strong>.</p>${button("Set my password", pwUrl)}<p><strong>2. Review and sign.</strong> Then come back to this email and press the button below:</p>` : `<p><strong>Review and sign.</strong> Log in with your existing 1stRep account (<strong>${esc(email)}</strong>) and sign:</p>`}
+    ${button("Review and sign the agreement", loginUrl)}
+    <p>Once you have signed, we will review it and complete your approval. Your £100 credit and your personal code are released after that final approval.</p>
+    <p>Questions? Reply to this email or write to <a href="mailto:${esc(v.contact_email)}" style="color:#fff">${esc(v.contact_email)}</a>.</p>`))
+    .catch((e) => { console.error("[Agreement] pre-approval email failed:", e?.message || e); return false; });
+}
 
 export async function ensureAgreementTables() {
   await db.execute(sql`ALTER TABLE athlete_applications ADD COLUMN IF NOT EXISTS preapproved_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS preapproved_by TEXT, ADD COLUMN IF NOT EXISTS assessment JSONB, ADD COLUMN IF NOT EXISTS agreement_signed_at TIMESTAMPTZ`);
@@ -142,7 +159,7 @@ export function registerInfluencerAgreementRoutes(app: Express, auth: RequestHan
     try {
       const v = await activeVersion();
       const versions = (await db.execute(sql`SELECT id, version_label, active, created_at FROM influencer_agreement_versions ORDER BY id DESC LIMIT 10`)).rows;
-      res.json({ active: v, versions, areas: AREAS, passMark: PASS_MARK, defaults: { body: DRAFT_TEMPLATE, confirmations: DEFAULT_CONFIRMATIONS, contactEmail: TEAM_EMAIL } });
+      res.json({ active: v, unfinished: unfinishedNotes(v?.body), versions, areas: AREAS, passMark: PASS_MARK, defaults: { body: DRAFT_TEMPLATE, confirmations: DEFAULT_CONFIRMATIONS, contactEmail: TEAM_EMAIL } });
     } catch (e: any) { res.status(500).json({ error: e?.message || "Could not load" }); }
   });
 
@@ -171,6 +188,8 @@ export function registerInfluencerAgreementRoutes(app: Express, auth: RequestHan
     try {
       const v = await activeVersion();
       if (!v) return res.status(400).json({ error: "Save the agreement and make it live first (Influencer Applications > Agreement)." });
+      const left = unfinishedNotes(v.body);
+      if (left.length && req.body?.sendUnfinished !== true) return res.status(409).json({ error: `The agreement still has ${left.length} unfinished note(s): ${left.join(" ")}. Edit the agreement, or tick the box to send it anyway.` });
       const id = req.params.id;
       const appRow = ((await db.execute(sql`SELECT * FROM athlete_applications WHERE id = ${id}`)).rows as any[])[0];
       if (!appRow) return res.status(404).json({ error: "Application not found" });
@@ -182,7 +201,7 @@ export function registerInfluencerAgreementRoutes(app: Express, auth: RequestHan
         const n = Number(scores[a.key]);
         if (![0, 1, 2].includes(n)) return res.status(400).json({ error: `Score "${a.label}" 0, 1 or 2.` });
         total += n; if (n === 0) anyZero = true;
-        if (String(evidence[a.key] || "").trim().length < 3) return res.status(400).json({ error: `Add a line of evidence for "${a.label}".` });
+        if (String(evidence[a.key] || "").trim().length < 2) return res.status(400).json({ error: `Add a line of evidence for "${a.label}".` });
       }
       const passes = total >= PASS_MARK && !anyZero;
       const overrideReason = String(req.body?.overrideReason || "").trim();
@@ -200,21 +219,26 @@ export function registerInfluencerAgreementRoutes(app: Express, auth: RequestHan
         isNewAccount = true;
       }
       const reviewer = ((await db.execute(sql`SELECT trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')) AS n FROM users WHERE id = ${uid(req)}`)).rows as any[])[0]?.n || "Admin";
-      const assessment = { scores, evidence, total, passMark: PASS_MARK, passes, overrideReason: passes ? null : overrideReason, reviewer, date: new Date().toISOString() };
+      const assessment = { isNewAccount, scores, evidence, total, passMark: PASS_MARK, passes, overrideReason: passes ? null : overrideReason, reviewer, date: new Date().toISOString() };
       await db.execute(sql`UPDATE athlete_applications SET status = 'pre_approved', preapproved_at = NOW(), preapproved_by = ${uid(req)}, assessment = ${JSON.stringify(assessment)}::jsonb,
         notes = ${String(req.body?.notes || "").trim() || null}, reviewed_at = NOW(), reviewed_by = ${uid(req)} WHERE id = ${id}`);
 
-      const loginUrl = `${SITE}/influencer-login?redirect=${encodeURIComponent("/influencer-agreement")}`;
-      const pwUrl = `${SITE}/forgot-password?email=${encodeURIComponent(email)}`;
-      const first = esc(String(appRow.full_name || "").split(" ")[0] || "there");
-      sendEmail(email, "You're pre-approved: please review and sign your 1stRep agreement", shell("You're pre-approved", `<p>Hi ${first},</p>
-        <p>Thank you for applying to the 1stRep Influencer Programme. We would like to take you forward. There is one more step before your account goes live: please read and sign the agreement.</p>
-        ${isNewAccount ? `<p><strong>1. Set your password.</strong> We have created a 1stRep account for <strong>${esc(email)}</strong>.</p>${button("Set my password", pwUrl)}<p><strong>2. Review and sign.</strong> Then log in and sign:</p>` : `<p><strong>Review and sign.</strong> Log in with your existing 1stRep account (<strong>${esc(email)}</strong>) and sign:</p>`}
-        ${button("Review and sign the agreement", loginUrl)}
-        <p>Once you have signed, we will review it and complete your approval. Your £100 credit and your personal code are released after that final approval.</p>
-        <p>Questions? Reply to this email or write to <a href="mailto:${esc(v.contact_email)}" style="color:#fff">${esc(v.contact_email)}</a>.</p>`)).catch((e) => console.error("[Agreement] pre-approval email failed:", e?.message || e));
-      res.json({ success: true, total, passes, isNewAccount });
+      const emailed = await sendSignEmail(appRow, v, isNewAccount);
+      res.json({ success: true, total, passes, isNewAccount, emailed });
     } catch (e: any) { console.error("[Agreement] pre-approve error:", e?.message || e); res.status(500).json({ error: "Could not pre-approve" }); }
+  });
+
+  // admin: send the "please sign" email again (lost, or in spam)
+  app.post("/api/admin/athlete-applications/:id/resend-agreement-email", auth, admin, async (req, res) => {
+    try {
+      const v = await activeVersion();
+      if (!v) return res.status(400).json({ error: "The agreement is switched off." });
+      const appRow = ((await db.execute(sql`SELECT * FROM athlete_applications WHERE id = ${req.params.id}`)).rows as any[])[0];
+      if (!appRow || appRow.status !== "pre_approved" || appRow.agreement_signed_at) return res.status(400).json({ error: "This applicant is not waiting to sign." });
+      const emailed = await sendSignEmail(appRow, v, appRow.assessment?.isNewAccount === true);
+      if (!emailed) return res.status(502).json({ error: "The email could not be sent. Please try again in a few minutes." });
+      res.json({ success: true });
+    } catch (e: any) { console.error("[Agreement] resend error:", e?.message || e); res.status(500).json({ error: "Could not send the email" }); }
   });
 
   // admin: the signed copy for one application

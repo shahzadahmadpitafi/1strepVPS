@@ -13,7 +13,7 @@ export default function ForgotPassword() {
   const { toast } = useToast();
   const [step, setStep] = useState<'email' | 'otp'>('email');
   // Pre-fill email if passed as ?email= query param (e.g. from approval email link)
-  const prefillEmail = new URLSearchParams(location.split('?')[1] || '').get('email') || '';
+  const prefillEmail = new URLSearchParams(window.location.search).get('email') || '';
   const [email, setEmail] = useState(prefillEmail);
   const [otp, setOtp] = useState("");
   const [isLoading, setIsLoading] = useState(false);

@@ -43,7 +43,8 @@ export default function InfluencerAgreement() {
     );
   }
 
-  if (!data || data.state === "none") return <Shell><Card><CardHeader><CardTitle>Nothing to sign</CardTitle><CardDescription>We could not find an agreement waiting for this account. If you have just been pre-approved, make sure you are logged in with the email you applied with.</CardDescription></CardHeader></Card></Shell>;
+  if (!data || data.state === "none") return <Shell><Card><CardHeader><CardTitle>Nothing to sign</CardTitle><CardDescription>We could not find an agreement waiting for this account. If you have just been pre-approved, make sure you are logged in with the email you applied with.</CardDescription></CardHeader>
+    <CardContent><Button onClick={() => navigate(`/influencer-login?redirect=${encodeURIComponent("/influencer-agreement")}`)}>Log in with a different email</Button></CardContent></Card></Shell>;
   if (data.state === "unavailable") return <Shell><Card><CardHeader><CardTitle>Agreement not available yet</CardTitle><CardDescription>Please try again shortly or contact us at info@1strep.com.</CardDescription></CardHeader></Card></Shell>;
   if (data.state === "signed" || data.state === "approved") {
     return (
@@ -72,6 +73,7 @@ export default function InfluencerAgreement() {
   };
 
   const acc = data.application!.accounts;
+  const blocker = !allTicked ? "Tick all the confirmations above to sign." : typed.trim().length < 3 ? "Type your full name to sign." : "";
   return (
     <Shell>
       <h1 className="text-3xl font-bold mb-1">Your influencer agreement</h1>
@@ -89,7 +91,8 @@ export default function InfluencerAgreement() {
         <CardContent className="space-y-4">
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Your full name" autoComplete="name" data-testid="input-signature" />
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-          <Button onClick={sign} disabled={busy || !allTicked || typed.trim().length < 3} data-testid="button-sign">{busy ? "Signing…" : "Sign the agreement"}</Button>
+          <Button onClick={sign} disabled={busy || !!blocker} data-testid="button-sign">{busy ? "Signing…" : "Sign the agreement"}</Button>
+          {blocker && <p className="text-sm text-amber-600 dark:text-amber-400">{blocker}</p>}
           <p className="text-xs text-muted-foreground">Typing your name and pressing the button is your electronic signature. We record the time and your connection details and email you a copy.</p>
         </CardContent></Card>
     </Shell>

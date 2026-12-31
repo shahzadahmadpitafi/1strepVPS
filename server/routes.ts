@@ -28931,7 +28931,7 @@ If you cannot answer a question, respond with exactly: "I apologize, but I don't
       // Update application status
       await db.execute(sql`
         UPDATE athlete_applications 
-        SET status = ${status || 'pending'}, notes = ${notes || null}, reviewed_at = NOW(), reviewed_by = ${req.user!.id}
+        SET status = ${status || 'pending'}, notes = COALESCE(${notes || null}, notes), reviewed_at = NOW(), reviewed_by = ${req.user!.id}
         WHERE id = ${id}
       `);
       

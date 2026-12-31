@@ -1395,9 +1395,15 @@ function AdminAthleteApplications() {
                 )}
                 {app.status === 'pre_approved' && (
                   <div className="flex gap-2 pt-2">
-                    <Button size="sm" onClick={() => updateMutation.mutate({ id: app.id, status: 'approved' })} disabled={updateMutation.isPending || !app.agreement_signed_at} data-testid={`approve-athlete-${app.id}`}>
-                      {app.agreement_signed_at ? 'Approve fully (release credit and code)' : 'Waiting for their signature'}
+                    <Button size="sm" onClick={() => updateMutation.mutate({ id: app.id, status: 'approved' })} disabled={updateMutation.isPending || (agreementLive && !app.agreement_signed_at)} data-testid={`approve-athlete-${app.id}`}>
+                      {app.agreement_signed_at || !agreementLive ? 'Approve fully (release credit and code)' : 'Waiting for their signature'}
                     </Button>
+                    {agreementLive && !app.agreement_signed_at && (
+                      <Button size="sm" variant="outline" data-testid={`resend-agreement-${app.id}`} onClick={async () => {
+                        try { await apiRequest('POST', `/api/admin/athlete-applications/${app.id}/resend-agreement-email`); toast({ title: 'Email sent again' }); }
+                        catch { toast({ title: 'Email not sent', description: 'Please try again in a few minutes.', variant: 'destructive' }); }
+                      }}>Send email again</Button>
+                    )}
                     <Button size="sm" variant="destructive" onClick={() => updateMutation.mutate({ id: app.id, status: 'rejected' })} disabled={updateMutation.isPending}>Reject</Button>
                   </div>
                 )}

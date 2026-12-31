@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 export interface AgreementInfo {
   active: { id: number; version_label: string; contracting_entity: string; contact_email: string; body: string; confirmations: string[] } | null;
   versions: { id: number; version_label: string; active: boolean; created_at: string }[];
+  unfinished?: string[];
   areas: { key: string; label: string }[];
   passMark: number;
   defaults: { body: string; confirmations: string[]; contactEmail: string };
@@ -87,6 +88,7 @@ export function AgreementEditor() {
       </CardHeader>
       {open && (
         <CardContent className="space-y-4">
+          {/\[[^\]\n]{3,}\]/.test(body) && <p className="text-sm text-destructive">The text still has notes in [square brackets]. Applicants will see them: replace each one with the real wording.</p>}
           <p className="text-xs text-amber-600 dark:text-amber-400">The starting text is a draft, not legal advice. Have a UK solicitor review it (worker status, minimum pay, tax, cancellation rights) and fill in the [bracketed] points before you make it live.</p>
           <div className="grid md:grid-cols-3 gap-3">
             <div><Label>Version name</Label><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="v1" /></div>
@@ -117,20 +119,29 @@ export function PreApproveDialog({ app, onClose, onDone }: { app: any | null; on
   const [notes, setNotes] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setScores({}); setEvidence({}); setNotes(""); setOverrideReason(""); }, [app?.id]);
+  const [sendUnfinished, setSendUnfinished] = useState(false);
+  useEffect(() => { setScores({}); setEvidence({}); setNotes(""); setOverrideReason(""); setSendUnfinished(false); }, [app?.id]);
 
   const picked = areas.every((a) => scores[a.key] !== undefined);
   const total = areas.reduce((t, a) => t + (scores[a.key] ?? 0), 0);
   const anyZero = areas.some((a) => scores[a.key] === 0);
   const passes = picked && total >= (data?.passMark || 7) && !anyZero;
-  const evidenceDone = areas.every((a) => (evidence[a.key] || "").trim().length >= 3);
+  const missingEvidence = areas.filter((a) => (evidence[a.key] || "").trim().length < 2).map((a) => a.label);
+  const unfinished = data?.unfinished || [];
+  // Say why the button is off instead of leaving it greyed out with no explanation.
+  const blocker = !picked ? "Score all five areas."
+    : missingEvidence.length ? `Write what you saw (at least 2 letters) for: ${missingEvidence.join(", ")}.`
+    : !passes && overrideReason.trim().length < 5 ? "Below the pass mark: give a reason (at least 5 letters)."
+    : unfinished.length && !sendUnfinished ? "Finish the agreement text, or tick the box above to send it anyway."
+    : "";
 
   const submit = async () => {
     setBusy(true);
-    const r = await send("POST", `/api/admin/athlete-applications/${app.id}/pre-approve`, { scores, evidence, notes, overrideReason });
+    const r = await send("POST", `/api/admin/athlete-applications/${app.id}/pre-approve`, { scores, evidence, notes, overrideReason, sendUnfinished });
     setBusy(false);
     if (!r.ok) return toast({ title: "Not pre-approved", description: r.json.error || "Try again.", variant: "destructive" });
-    toast({ title: "Pre-approved", description: `${app.full_name} has been emailed to review and sign the agreement.` });
+    if (r.json.emailed === false) toast({ title: "Pre-approved, but the email did not send", description: "Use 'Send email again' on their card in a few minutes.", variant: "destructive" });
+    else toast({ title: "Pre-approved", description: `${app.full_name} has been emailed to review and sign the agreement.` });
     onDone();
   };
 
@@ -152,9 +163,17 @@ export function PreApproveDialog({ app, onClose, onDone }: { app: any | null; on
           <p className={`text-sm font-medium ${picked ? (passes ? "text-green-600" : "text-amber-600") : "text-muted-foreground"}`}>{picked ? `Total ${total}/10 ${passes ? "(passes)" : anyZero ? "(has a zero)" : "(below pass mark)"}` : "Score all five areas"}</p>
           {picked && !passes && <div><Label>Why pre-approve anyway?</Label><Input value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="Reason (recorded)" /></div>}
           <div><Label>Notes (optional)</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+          {unfinished.length > 0 && (
+            <div className="border border-amber-500/40 rounded p-3 text-sm space-y-2">
+              <p className="text-amber-600 dark:text-amber-400 font-medium">The agreement is not finished. They would see these notes:</p>
+              <ul className="list-disc pl-5 text-xs text-muted-foreground">{unfinished.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              <div className="flex items-center gap-2"><Checkbox id="send-unfinished" checked={sendUnfinished} onCheckedChange={(v) => setSendUnfinished(v === true)} /><Label htmlFor="send-unfinished" className="font-normal cursor-pointer">Send it anyway</Label></div>
+            </div>
+          )}
+          {blocker && <p className="text-sm text-amber-600 dark:text-amber-400" data-testid="preapprove-blocker">{blocker}</p>}
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={busy || !picked || !evidenceDone || (!passes && overrideReason.trim().length < 5)} data-testid="confirm-preapprove">{busy ? "Sending…" : "Pre-approve and email them"}</Button></DialogFooter>
+          <Button onClick={submit} disabled={busy || !!blocker} data-testid="confirm-preapprove">{busy ? "Sending…" : "Pre-approve and email them"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
