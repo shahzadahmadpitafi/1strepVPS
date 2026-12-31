@@ -26,7 +26,7 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
     }
   });
 }
-const PageLoading = () => <div className="min-h-[70vh] flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent opacity-60" /></div>;
+const PageLoading = () => <div className="min-h-[70vh] max-md:min-h-screen flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent opacity-60" /></div>;
 
 const ShopCleanMinimal = lazyPage(() => import("@/pages/ShopCleanMinimal"));
 const ProductDetailPageClean = lazyPage(() => import("@/pages/ProductDetailPageClean"));
