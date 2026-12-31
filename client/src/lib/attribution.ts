@@ -5,6 +5,8 @@
  */
 interface Attr { s: string; m: string; c: string; x: string }
 const CONSENT_KEY = "cookie_consent_1strep";
+// Coming back from paying is not a new visit: without this, "checkout.square.site" overwrote the ad that brought the buyer.
+const PAYMENT_HOSTS = /(^|\.)(square\.site|squareup\.com|square\.link|paypal\.com|stripe\.com|klarna\.com|clearpay\.co\.uk)$/;
 let pending: Attr | null = null;
 
 function analyticsAllowed(): boolean {
@@ -22,7 +24,7 @@ function readCampaign(): Attr | null {
     }
     if (!s && document.referrer) {
       const host = new URL(document.referrer).hostname.replace(/^www\./, "");
-      if (host && !host.endsWith("1strep.com") && host !== window.location.hostname) { s = host; m = "referral"; }
+      if (host && !PAYMENT_HOSTS.test(host) && !host.endsWith("1strep.com") && host !== window.location.hostname) { s = host; m = "referral"; }
     }
     return s ? { s: s.slice(0, 60), m: m.slice(0, 60), c: c.slice(0, 60), x: x.slice(0, 60) } : null;
   } catch { return null; }
