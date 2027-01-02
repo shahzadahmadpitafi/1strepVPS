@@ -122,11 +122,11 @@ export function CookieConsent() {
 
   return (
     <div 
-      className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-50 p-2 md:p-6 animate-in slide-in-from-bottom duration-300"
+      className="fixed bottom-16 max-md:bottom-auto max-md:top-16 lg:bottom-0 left-0 right-0 z-50 p-2 md:p-6 animate-in slide-in-from-bottom max-md:slide-in-from-top duration-300"
       data-testid="cookie-consent-banner"
     >
       <Card className="max-w-4xl mx-auto border-2 shadow-2xl">
-        <div className="p-3 max-md:p-2.5 md:p-6">
+        <div className="p-3 max-md:p-2 md:p-6">
           {/* Header */}
           <div className="flex items-center justify-between gap-4 mb-1 md:mb-4 max-md:hidden">
             <div className="flex items-center gap-2">
@@ -146,7 +146,15 @@ export function CookieConsent() {
           </div>
 
           {/* Main Message */}
-          <p className="text-xs md:hidden text-muted-foreground mb-1">We use essential cookies. Analytics and advertising cookies only if you agree.</p>
+          {/* Phones: a slim strip under the header, so it never covers the price or the Add to Basket bar */}
+          <p className="text-[11px] leading-snug md:hidden text-muted-foreground mb-1.5">
+            We use essential cookies. Analytics and advertising cookies only if you agree.{" "}
+            <button type="button" onClick={() => setShowDetails(!showDetails)} className="underline text-foreground" data-testid="button-manage-cookies-phone">
+              {showDetails ? "Hide" : "Manage"}
+            </button>
+            {" · "}<Link href="/cookie-policy" className="underline">Cookies</Link>
+            {" · "}<Link href="/privacy-policy" className="underline">Privacy</Link>
+          </p>
           <p className="hidden md:block text-sm text-muted-foreground mb-4">
             We use cookies to enhance your browsing experience, serve personalised content, and analyse our traffic. 
             By clicking "Accept All", you consent to our use of cookies. You can also customise your preferences or reject non-essential cookies.
@@ -224,12 +232,12 @@ export function CookieConsent() {
           )}
 
           {/* Toggle Details Button */}
-          <div className="max-md:flex max-md:items-center max-md:justify-between">
+          <div className="max-md:hidden">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setShowDetails(!showDetails)}
-            className="mb-1 md:mb-4 h-7 md:h-8 text-xs max-md:h-6 max-md:px-1"
+            className="mb-1 md:mb-4 h-7 md:h-8 text-xs"
             data-testid="button-toggle-cookie-details"
           >
             {showDetails ? (
@@ -244,10 +252,6 @@ export function CookieConsent() {
               </>
             )}
           </Button>
-            <span className="md:hidden text-[11px] text-muted-foreground space-x-3 mb-1">
-              <Link href="/cookie-policy" className="underline">Cookies</Link>
-              <Link href="/privacy-policy" className="underline">Privacy</Link>
-            </span>
           </div>
 
           {/* Action Buttons - Equal Prominence */}
@@ -257,7 +261,7 @@ export function CookieConsent() {
                 <Button
                   variant="outline"
                   onClick={handleRejectAll}
-                  className="flex-1"
+                  className="flex-1 max-md:h-8 max-md:min-h-0 max-md:text-xs"
                   data-testid="button-reject-all-cookies"
                 >
                   Reject All
@@ -265,7 +269,7 @@ export function CookieConsent() {
                 <Button
                   variant="default"
                   onClick={handleSavePreferences}
-                  className="flex-1"
+                  className="flex-1 max-md:h-8 max-md:min-h-0 max-md:text-xs"
                   data-testid="button-save-cookie-preferences"
                 >
                   Save Preferences
@@ -273,7 +277,7 @@ export function CookieConsent() {
                 <Button
                   variant="default"
                   onClick={handleAcceptAll}
-                  className="flex-1"
+                  className="flex-1 max-md:h-8 max-md:min-h-0 max-md:text-xs"
                   data-testid="button-accept-all-cookies"
                 >
                   Accept All
@@ -284,7 +288,7 @@ export function CookieConsent() {
                 <Button
                   variant="outline"
                   onClick={handleRejectAll}
-                  className="flex-1"
+                  className="flex-1 max-md:h-8 max-md:min-h-0 max-md:text-xs"
                   data-testid="button-reject-all-cookies"
                 >
                   Reject All
@@ -292,7 +296,7 @@ export function CookieConsent() {
                 <Button
                   variant="default"
                   onClick={handleAcceptAll}
-                  className="flex-1"
+                  className="flex-1 max-md:h-8 max-md:min-h-0 max-md:text-xs"
                   data-testid="button-accept-all-cookies"
                 >
                   Accept All
